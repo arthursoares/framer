@@ -100,65 +100,19 @@ struct LayerStrip: View {
     }
 
     private var addLayerButton: some View {
+        // Driven by the shared `LayerCatalog` (FramerCore) — the same grouped
+        // list the macOS app shows.
         Menu {
-            Button { addLayer(.border(BorderLayerParams())) } label: {
-                Label("Border", systemImage: "square.dashed")
-            }
-            Button { addLayer(.padding(PaddingLayerParams())) } label: {
-                Label("Padding", systemImage: "arrow.up.left.and.arrow.down.right")
-            }
-            Button { addLayer(.canvas(CanvasLayerParams())) } label: {
-                Label("Canvas", systemImage: "rectangle.on.rectangle")
-            }
-            Button { addLayer(.resize(ResizeLayerParams())) } label: {
-                Label("Resize", systemImage: "arrow.down.right.and.arrow.up.left")
-            }
-            Button { addLayer(.aspectRatio(AspectRatioLayerParams())) } label: {
-                Label("Aspect Ratio", systemImage: "aspectratio")
-            }
-            Button { addLayer(.orientation(OrientationLayerParams())) } label: {
-                Label("Orientation", systemImage: "rotate.right")
-            }
-            Button { addLayer(.caption(CaptionLayerParams())) } label: {
-                Label("Caption", systemImage: "textformat")
-            }
-            Button { addLayer(.dither(DitherLayerParams())) } label: {
-                Label("Dither", systemImage: "circle.dotted")
-            }
-            Divider()
-            Button { addLayer(.overlay(OverlayLayerParams(kind: .frame))) } label: {
-                Label("Frame Overlay", systemImage: "photo.artframe")
-            }
-            Button { addLayer(.overlay(OverlayLayerParams(kind: .dust))) } label: {
-                Label("Dust & Scratches", systemImage: "sparkles")
-            }
-            Button { addLayer(.overlay(OverlayLayerParams(kind: .lightLeak))) } label: {
-                Label("Light Leak", systemImage: "sun.max.trianglebadge.exclamationmark")
-            }
-            Button { addLayer(.overlay(OverlayLayerParams(kind: .wetPlate))) } label: {
-                Label("Wet Plate", systemImage: "drop.halffull")
-            }
-            Divider()
-            Button { addLayer(.lut(LUTLayerParams())) } label: {
-                Label("LUT", systemImage: "photo.artframe")
-            }
-            // Per-style shader entries — mirrors the GPU-effect pattern
-            // below so each shader (ASCII, Kuwahara, CRT, …) reads as its
-            // own first-class filter. Under the hood every entry still
-            // builds a `.shader` layer; the style chooses which renderer
-            // runs and which parameter panel shows in the inspector.
-            ForEach(ShaderStyle.allCases, id: \.self) { style in
-                Button { addLayer(style.makeDefaultLayer()) } label: {
-                    Label(style.label, systemImage: style.menuIcon)
-                }
-            }
-            Divider()
-            // Per-variant GPU-effect entries. Each is a first-class layer
-            // type in the picker (Option B of the bucket-UI refactor); under
-            // the hood all map to `.gpuEffect` with pre-scoped defaults.
-            ForEach(GPUEffectKind.userFacingCases, id: \.self) { kind in
-                Button { addLayer(kind.makeDefaultLayer()) } label: {
-                    Label(kind.label, systemImage: kind.menuIcon)
+            ForEach(LayerCatalog.groupedEntries, id: \.group) { section in
+                Menu {
+                    ForEach(section.entries) { entry in
+                        Button { addLayer(entry.makeLayer()) } label: {
+                            Label(entry.title, systemImage: entry.systemImage)
+                        }
+                        .accessibilityHint(entry.summary)
+                    }
+                } label: {
+                    Label(section.group.title, systemImage: section.group.systemImage)
                 }
             }
         } label: {
