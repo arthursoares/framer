@@ -3,22 +3,47 @@ import CoreGraphics
 @testable import FramerCore
 
 final class LUTProviderTests: XCTestCase {
+    /// Per-test sandbox standing in for the user LUT directory, so these tests
+    /// never read or write the developer's real Application Support library.
+    private var sandboxURL: URL!
+    private var userLUTDir: URL!
     private var importedURL: URL?
-    private var metadataURL: URL? {
-        LUTProvider.userLUTDirectory()?.appendingPathComponent(".lut-metadata.json")
+
+    override func setUpWithError() throws {
+        try super.setUpWithError()
+        sandboxURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("framer-lutprovider-tests-\(UUID().uuidString)", isDirectory: true)
+        userLUTDir = sandboxURL.appendingPathComponent("luts", isDirectory: true)
+        try FileManager.default.createDirectory(at: userLUTDir, withIntermediateDirectories: true)
+        LUTProvider.userDirectoryOverride = userLUTDir
+        LUTProvider.invalidateCache()
     }
 
     override func tearDown() {
-        if let importedURL {
-            try? FileManager.default.removeItem(at: importedURL)
-        }
-        if let metadataURL {
-            try? FileManager.default.removeItem(at: metadataURL)
-        }
-        LUTProvider.clearThumbnailCache()
+        LUTProvider.userDirectoryOverride = nil
         LUTProvider.invalidateCache()
+        if let sandboxURL {
+            try? FileManager.default.removeItem(at: sandboxURL)
+        }
         super.tearDown()
     }
+
+    func test_userLUTDirectory_resolvesUnderSandboxWhileOverrideIsActive() throws {
+        let resolved = try XCTUnwrap(LUTProvider.userLUTDirectory())
+        XCTAssertEqual(resolved.standardizedFileURL.path, userLUTDir.standardizedFileURL.path)
+        XCTAssertTrue(resolved.standardizedFileURL.path.hasPrefix(sandboxURL.standardizedFileURL.path))
+
+        // Import and rename (which writes .lut-metadata.json) must stay inside the sandbox.
+        let sourceURL = sandboxURL.appendingPathComponent("guard.cube")
+        try makeIdentityCube(size: 2).write(to: sourceURL, atomically: true, encoding: .utf8)
+        let info = try LUTProvider.importLUT(from: sourceURL)
+        try LUTProvider.renameUserLUT(named: info.id, displayName: "Guarded")
+
+        XCTAssertTrue(info.url.standardizedFileURL.path.hasPrefix(sandboxURL.standardizedFileURL.path))
+        XCTAssertTrue(FileManager.default.fileExists(
+            atPath: userLUTDir.appendingPathComponent(".lut-metadata.json").path))
+    }
+
 
     func test_importLUT_replacingSameFilenameRefreshesLoadedData() throws {
         let lutName = "lut-provider-cache-\(UUID().uuidString)"
