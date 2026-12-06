@@ -55,7 +55,11 @@ struct CanvasView: View {
         .background { FilmstripKeyboardMonitorView(appState: appState) }
         .onReceive(NotificationCenter.default.publisher(for: .framerOpenPhotos)) { _ in openFilePicker() }
         .onReceive(NotificationCenter.default.publisher(for: .framerSelectAll)) { _ in
-            appState.selectedItems = Set(appState.library.map(\.id))
+            appState.selectAllPhotos()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .framerToggleOriginal)) { _ in
+            guard appState.selectedPhoto != nil else { return }
+            showOriginal.toggle()
         }
         .onReceive(NotificationCenter.default.publisher(for: .framerDeleteSelected)) { _ in
             withAnimation { appState.removeSelected() }
@@ -84,14 +88,11 @@ struct CanvasView: View {
     }
 
     private func handleKeyPress(_ press: KeyPress) -> KeyPress.Result {
-        if press.key == .space {
-            showOriginal.toggle()
-            return .handled
-        }
-        // ⌫ / ⌦ (remove selected photos) and ←/→ (step selection) are NOT
-        // handled here: they must work regardless of which view has focus, so
-        // they live in FilmstripKeyboardMonitor (window-scoped NSEvent
-        // monitor). ⌘⌫ (Delete All) is a menu command behind a confirmation.
+        // Space (Before/After), ⌘A, ⌫ / ⌦ (remove selected photos) and ←/→
+        // (step selection) are NOT handled here: they must work regardless of
+        // which view has focus, so they live in FilmstripKeyboardMonitor
+        // (window-scoped NSEvent monitor). ⌘⌫ (Delete All) is a menu command
+        // behind a confirmation.
         guard press.modifiers.contains(.command) else { return .ignored }
         switch press.characters {
         case "+", "=":

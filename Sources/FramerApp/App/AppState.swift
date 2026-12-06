@@ -283,6 +283,11 @@ final class AppState {
         library.first { selectedItems.contains($0.id) }
     }
 
+    /// ⌘A / Edit ▸ Select All Photos.
+    func selectAllPhotos() {
+        selectedItems = Set(library.map(\.id))
+    }
+
     @discardableResult
     func selectAdjacentPhoto(forward: Bool, from focusedPhotoID: PhotoItem.ID? = nil) -> PhotoItem.ID? {
         guard !library.isEmpty else { return nil }

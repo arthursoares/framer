@@ -24,10 +24,15 @@ struct FramerCommands: Commands {
         }
 
         CommandGroup(after: .pasteboard) {
-            Button("Select All") {
+            // ⌘A is deliberately NOT bound here. Edit already has the standard
+            // Select All (⌘A, disabled unless a text field is editing); a
+            // second ⌘A item made the menu ambiguous. FilmstripKeyboardMonitor
+            // routes ⌘A to this action only when no text input is focused, so
+            // the standard item keeps serving text fields.
+            Button("Select All Photos") {
                 NotificationCenter.default.post(name: .framerSelectAll, object: nil)
             }
-            .keyboardShortcut("a", modifiers: .command)
+            .disabled(appState.library.isEmpty)
 
             // Backspace (⌫) for "Delete Selected" is handled by
             // FilmstripKeyboardMonitor, not as a menu key equivalent — a
@@ -82,4 +87,5 @@ extension Notification.Name {
     static let framerRotateCCW = Notification.Name("framer.rotateCCW")
     static let framerPreviousPhoto = Notification.Name("framer.previousPhoto")
     static let framerNextPhoto = Notification.Name("framer.nextPhoto")
+    static let framerToggleOriginal = Notification.Name("framer.toggleOriginal")
 }
