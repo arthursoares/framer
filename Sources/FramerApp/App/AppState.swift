@@ -42,6 +42,17 @@ final class AppState {
     var presetOperationAlert: PresetOperationAlert?
     var exportQueue: [ExportJob] = []
     private var exportTasks: [UUID: Task<Void, Never>] = [:]
+
+    /// True while any export is queued or running (closing the window must
+    /// not quit the app out from under it).
+    var hasActiveExports: Bool {
+        exportQueue.contains { job in
+            switch job.status {
+            case .queued, .running: return true
+            case .done, .cancelled, .failed: return false
+            }
+        }
+    }
     private var reservedExportPaths: Set<String> = []
 
     /// Cached preset-preview thumbnails. A separate `@Observable` instance so

@@ -3,6 +3,7 @@ import FramerCore
 
 @main
 struct FramerApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @State private var appState = AppState()
 
     init() {
@@ -18,6 +19,7 @@ struct FramerApp: App {
             ContentView()
                 .environment(appState)
                 .preferredColorScheme(.dark)
+                .onAppear { AppDelegate.hasActiveExports = { [appState] in appState.hasActiveExports } }
         }
         .commands {
             FramerCommands(appState: appState)
