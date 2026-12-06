@@ -23,12 +23,16 @@ public final class ConfigUndoCoalescer {
 
     /// Feed every observed config change here.
     /// - Parameters:
+    ///   - actionName: the Edit-menu title for the undo step ("Undo Apply
+    ///     Preset"). Callers that know what the edit was pass it; others get
+    ///     the generic "Edit".
     ///   - current: reads the live config (used at undo time to build redo).
     ///   - restore: writes the config back (the undo/redo action).
     public func configChanged(
         from old: ProcessingConfig,
         to new: ProcessingConfig,
         undoManager: UndoManager?,
+        actionName: String? = nil,
         current: @escaping @MainActor () -> ProcessingConfig,
         restore: @escaping @MainActor (ProcessingConfig) -> Void
     ) {
@@ -40,7 +44,13 @@ public final class ConfigUndoCoalescer {
 
         if !burstActive {
             burstActive = true
-            register(baseline: old, undoManager: undoManager, current: current, restore: restore)
+            register(
+                baseline: old,
+                actionName: actionName ?? "Edit",
+                undoManager: undoManager,
+                current: current,
+                restore: restore
+            )
         }
         burstTask?.cancel()
         burstTask = Task { [weak self] in
@@ -52,6 +62,7 @@ public final class ConfigUndoCoalescer {
 
     private func register(
         baseline: ProcessingConfig,
+        actionName: String,
         undoManager: UndoManager,
         current: @escaping @MainActor () -> ProcessingConfig,
         restore: @escaping @MainActor (ProcessingConfig) -> Void
@@ -63,6 +74,7 @@ public final class ConfigUndoCoalescer {
                 if let undoManager {
                     coalescer.register(
                         baseline: current(),
+                        actionName: actionName,
                         undoManager: undoManager,
                         current: current,
                         restore: restore
@@ -74,6 +86,6 @@ public final class ConfigUndoCoalescer {
                 restore(baseline)
             }
         }
-        undoManager.setActionName("Edit")
+        undoManager.setActionName(actionName)
     }
 }
