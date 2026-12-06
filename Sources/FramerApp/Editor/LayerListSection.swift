@@ -75,12 +75,12 @@ struct LayerListSection: View {
 
                     let toOffset = index > fromIndex ? index + 1 : index
 
-                    withAnimation(.easeInOut(duration: 0.2)) {
+                    Motion.withAnimation(.easeInOut(duration: 0.2)) {
                         layers.move(fromOffsets: IndexSet(integer: fromIndex), toOffset: toOffset)
                     }
                     return true
                 } isTargeted: { targeted in
-                    withAnimation(.easeInOut(duration: 0.15)) {
+                    Motion.withAnimation(.easeInOut(duration: 0.15)) {
                         dropTargetIndex = targeted ? index : (dropTargetIndex == index ? nil : dropTargetIndex)
                     }
                 }
@@ -136,7 +136,7 @@ struct LayerListSection: View {
     // ContentView, which coalesces slider bursts and covers controls this
     // per-call plumbing never reached.
     private func removeLayer(at index: Int) {
-        _ = withAnimation(.easeInOut(duration: 0.2)) {
+        _ = Motion.withAnimation(.easeInOut(duration: 0.2)) {
             layers.remove(at: index)
         }
     }
@@ -145,7 +145,7 @@ struct LayerListSection: View {
     /// expands and scrolls to the new row so the user lands on its controls.
     private func addLayer(_ layer: CompositionLayer) {
         newlyAddedLayerID = layer.id
-        withAnimation(.easeInOut(duration: 0.2)) {
+        Motion.withAnimation(.easeInOut(duration: 0.2)) {
             layers.append(layer)
         }
     }
@@ -154,13 +154,13 @@ struct LayerListSection: View {
         var updated = layers
         guard let copyID = updated.duplicateLayer(id: id) else { return }
         newlyAddedLayerID = copyID
-        withAnimation(.easeInOut(duration: 0.2)) {
+        Motion.withAnimation(.easeInOut(duration: 0.2)) {
             layers = updated
         }
     }
 
     private func moveLayer(from source: Int, to destination: Int) {
-        withAnimation(.easeInOut(duration: 0.2)) {
+        Motion.withAnimation(.easeInOut(duration: 0.2)) {
             layers.swapAt(source, destination)
         }
     }
