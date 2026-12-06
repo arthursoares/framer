@@ -7,10 +7,18 @@ struct PresetOperationAlert: Identifiable {
     let message: String
 }
 
+/// Transient result of the most recent import, shown as a banner over the canvas.
+/// A fresh `id` per import lets the view restart its auto-dismiss timer.
+struct ImportNotice: Identifiable, Equatable {
+    let id = UUID()
+    let summary: PhotoImportSummary
+}
+
 @MainActor
 @Observable
 final class AppState {
     var library: [PhotoItem] = []
+    var importNotice: ImportNotice?
     var selectedItems: Set<PhotoItem.ID> = []
     var currentConfig: ProcessingConfig = .default
     var activePresetName: String?
@@ -21,6 +29,13 @@ final class AppState {
     var isPresetModified: Bool {
         guard activePresetName != nil, let applied = appliedPresetConfig else { return false }
         return currentConfig != applied
+    }
+
+    /// Discards manual edits and restores the settings of the active preset as
+    /// it was applied. No-op unless a preset is active.
+    func revertToAppliedPreset() {
+        guard activePresetName != nil, let applied = appliedPresetConfig else { return }
+        currentConfig = applied
     }
     var presets: [Preset] = []
     let presetStore: PresetStore
@@ -48,8 +63,22 @@ final class AppState {
     /// Set by `applyPreset(_:)`, consumed by the undo hook to name the step.
     @ObservationIgnored private var pendingConfigUndoName: String?
 
-    init(presetStore: PresetStore = PresetStore(), initializeDefaults: Bool = true) {
+    /// Where Preferences live. Injectable so tests don't read the user's settings.
+    private let defaults: UserDefaults
+    /// Reveals a finished export's folder (Preferences → "Show output folder
+    /// in Finder after export"). Injectable for tests.
+    @ObservationIgnored var revealFolder: @MainActor (URL) -> Void = { NSWorkspace.shared.open($0) }
+
+    init(
+        presetStore: PresetStore = PresetStore(),
+        initializeDefaults: Bool = true,
+        defaults: UserDefaults = .standard
+    ) {
         self.presetStore = presetStore
+        self.defaults = defaults
+        // Preferences → Output seeds a *new session* only. Presets, restored
+        // state and the user's later edits all replace this explicitly.
+        currentConfig.outputFormat = ExportPreferences.outputFormat(defaults: defaults)
         if initializeDefaults {
             presetStore.initializeDefaults()
         }
@@ -319,9 +348,8 @@ final class AppState {
 
     private func exportItems(_ items: [PhotoItem], to directory: URL, config: ProcessingConfig, suffix: String) {
         var job = ExportJob(items: items, config: config, outputDirectory: directory, label: suffix)
-        let destinations: [URL]
         do {
-            destinations = try Self.plannedOutputURLs(
+            job.destinations = try Self.plannedOutputURLs(
                 for: items, config: config, directory: directory, suffix: suffix,
                 reservedPaths: reservedExportPaths
             )
@@ -330,11 +358,29 @@ final class AppState {
             exportQueue.append(job)
             return
         }
-        let paths = Set(destinations.map(Self.exportPathKey))
-        reservedExportPaths.formUnion(paths)
-        job.status = .running
         exportQueue.append(job)
-        let jobId = job.id
+        startRun(jobID: job.id, indices: Array(items.indices))
+    }
+
+    /// Renders `indices` of the job's items onto the job's planned destinations.
+    /// A fresh export runs every index; a retry runs only the failed ones, so
+    /// files that already succeeded are never rewritten or duplicated.
+    private func startRun(jobID jobId: UUID, indices: [Int]) {
+        guard let queueIndex = exportQueue.firstIndex(where: { $0.id == jobId }) else { return }
+        let job = exportQueue[queueIndex]
+        let items = job.items
+        let destinations = job.destinations
+        let config = job.config
+        let directory = job.outputDirectory
+        let total = items.count
+        let alreadyDone = total - indices.count
+
+        let paths = Set(indices.map { Self.exportPathKey(destinations[$0]) })
+        reservedExportPaths.formUnion(paths)
+        exportQueue[queueIndex].status = .running
+        exportQueue[queueIndex].failures = []
+        exportQueue[queueIndex].completedCount = alreadyDone
+        exportQueue[queueIndex].progress = total == 0 ? 0 : Double(alreadyDone) / Double(total)
 
         // `.utility` priority avoids the same CoreGraphics priority inversion
         // the preview render hits: `processor.process` runs on the FrameProcessor
@@ -347,74 +393,93 @@ final class AppState {
                 exportTasks.removeValue(forKey: jobId)
                 reservedExportPaths.subtract(paths)
             }
-            let maxConcurrency = Self.recommendedExportConcurrency(itemCount: items.count)
-            var completed = 0
-            var failedCount = 0
+            let maxConcurrency = Self.recommendedExportConcurrency(itemCount: indices.count)
+            var completed = alreadyDone
+            var failures: [ExportItemFailure] = []
 
-            await withTaskGroup(of: Bool.self) { group in
-                var index = 0
+            await withTaskGroup(of: ExportItemOutcome.self) { group in
+                var next = 0
 
-                // Seed initial batch up to max concurrency
-                for _ in 0..<min(maxConcurrency, items.count) {
-                    let item = items[index]
-                    let outURL = destinations[index]
-                    index += 1
+                func enqueueNext() {
+                    guard next < indices.count else { return }
+                    let itemIndex = indices[next]
+                    next += 1
+                    let item = items[itemIndex]
+                    let outURL = destinations[itemIndex]
                     group.addTask {
-                        if Task.isCancelled { return false }
+                        if Task.isCancelled { return .cancelled }
                         let processor = FrameProcessor()
                         do {
                             try await processor.process(input: item.url, output: outURL, config: config, rotation: item.rotation)
-                            return true
+                            return .succeeded
+                        } catch is CancellationError {
+                            return .cancelled
                         } catch {
-                            return false
+                            return .failed(ExportItemFailure(
+                                index: itemIndex,
+                                fileName: item.url.lastPathComponent,
+                                message: error.localizedDescription,
+                                leftPartialFile: FileManager.default.fileExists(atPath: outURL.path)
+                            ))
                         }
                     }
                 }
 
+                // Seed initial batch up to max concurrency
+                for _ in 0..<min(maxConcurrency, indices.count) { enqueueNext() }
+
                 // Drain results and feed remaining items one-for-one
-                for await success in group {
+                for await outcome in group {
                     if Task.isCancelled {
                         group.cancelAll()
                         break
                     }
 
                     completed += 1
-                    if !success { failedCount += 1 }
+                    if case .failed(let failure) = outcome { failures.append(failure) }
 
                     if let qIdx = exportQueue.firstIndex(where: { $0.id == jobId }) {
                         exportQueue[qIdx].completedCount = completed
-                        exportQueue[qIdx].progress = Double(completed) / Double(items.count)
+                        exportQueue[qIdx].progress = Double(completed) / Double(total)
                     }
 
-                    if index < items.count {
-                        let item = items[index]
-                        let outURL = destinations[index]
-                        index += 1
-                        group.addTask {
-                            if Task.isCancelled { return false }
-                            let processor = FrameProcessor()
-                            do {
-                                try await processor.process(input: item.url, output: outURL, config: config, rotation: item.rotation)
-                                return true
-                            } catch {
-                                return false
-                            }
-                        }
-                    }
+                    enqueueNext()
                 }
             }
 
             if let qIdx = exportQueue.firstIndex(where: { $0.id == jobId }) {
                 if Task.isCancelled {
                     exportQueue[qIdx].status = .cancelled
+                } else if failures.isEmpty {
+                    exportQueue[qIdx].status = .done
+                    if ExportPreferences.opensFinderAfterExport(defaults: defaults) {
+                        revealFolder(directory)
+                    }
                 } else {
-                    exportQueue[qIdx].status = failedCount > 0
-                        ? .failed("\(failedCount) of \(items.count) failed")
-                        : .done
+                    exportQueue[qIdx].failures = failures.sorted { $0.index < $1.index }
+                    exportQueue[qIdx].status = .failed("\(failures.count) of \(total) failed")
                 }
             }
         }
         exportTasks[jobId] = task
+    }
+
+    /// Where a failed item should be rewritten on retry. The planned path is
+    /// reused only when nothing else could own it: it is free, or the only
+    /// thing there is the partial file the failed attempt itself left behind.
+    /// If the user (or another job) has since taken the name, the item gets a
+    /// fresh collision-free name instead of overwriting someone else's file.
+    nonisolated static func retryDestination(
+        planned: URL, leftPartialFile: Bool, item: PhotoItem, config: ProcessingConfig,
+        directory: URL, suffix: String, reservedPaths: Set<String>
+    ) throws -> URL {
+        let reserved = reservedPaths.contains(exportPathKey(planned))
+        let exists = FileManager.default.fileExists(atPath: planned.path)
+        if !reserved, !exists || leftPartialFile { return planned }
+        return try plannedOutputURLs(
+            for: [item], config: config, directory: directory, suffix: suffix,
+            reservedPaths: reservedPaths
+        )[0]
     }
 
     nonisolated static func outputURL(for item: PhotoItem, config: ProcessingConfig, directory: URL, suffix: String) -> URL {
@@ -455,31 +520,23 @@ final class AppState {
 
     // MARK: - Photo Import
 
-    func addPhotos(from urls: [URL]) {
-        let imageExts: Set<String> = ["jpg", "jpeg", "png", "tiff", "tif", "heic"]
-        var allFiles: [URL] = []
-        for url in urls {
-            var isDir: ObjCBool = false
-            FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir)
-            if isDir.boolValue {
-                let files = (try? FileManager.default.contentsOfDirectory(
-                    at: url, includingPropertiesForKeys: nil)
-                ) ?? []
-                allFiles += files.filter { imageExts.contains($0.pathExtension.lowercased()) }
-            } else if imageExts.contains(url.pathExtension.lowercased()) {
-                allFiles.append(url)
-            }
-        }
-        let existing = Set(library.map(\.url))
-        let newItems = allFiles
-            .filter { !existing.contains($0) }
-            .map { PhotoItem(url: $0) }
+    /// Adds the given files and folders (recursively, bounded depth) to the
+    /// library and publishes a summary via `importNotice` so the UI can say what
+    /// was added and what was skipped (RAW, unsupported, duplicates, unreadable).
+    @discardableResult
+    func addPhotos(from urls: [URL], unreadableCount: Int = 0) -> PhotoImportSummary {
+        var plan = PhotoImport.plan(urls: urls, existing: Set(library.map(\.url)))
+        // Items the drop target couldn't even resolve to a URL.
+        plan.summary.unreadable += unreadableCount
+        let newItems = plan.files.map { PhotoItem(url: $0) }
         let wasEmpty = library.isEmpty
         library.append(contentsOf: newItems)
         // Auto-select first photo when adding to empty library
         if wasEmpty, let first = newItems.first {
             selectedItems = [first.id]
         }
+        importNotice = ImportNotice(summary: plan.summary)
+        return plan.summary
     }
 
     func rotateItem(_ id: PhotoItem.ID, clockwise: Bool) {
@@ -573,11 +630,62 @@ final class AppState {
         selectedItems.removeAll()
     }
 
+    /// Retries only the items that failed, onto their originally planned
+    /// paths, inside the same queue entry. Items that already succeeded are
+    /// not touched, so a retry never leaves `_2` duplicates behind.
     func retryJob(_ job: ExportJob) {
-        guard case .failed = job.status else { return }
-        exportQueue.removeAll { $0.id == job.id }
-        let suffix = job.label ?? Self.exportSuffix(presetName: activePresetName)
-        exportItems(job.items, to: job.outputDirectory, config: job.config, suffix: suffix)
+        guard let queueIndex = exportQueue.firstIndex(where: { $0.id == job.id }),
+              case .failed = exportQueue[queueIndex].status else { return }
+        let current = exportQueue[queueIndex]
+        let suffix = current.label ?? Self.exportSuffix(presetName: activePresetName)
+
+        // The job never got a plan (the export folder couldn't be inspected):
+        // nothing was rendered, so plan everything again.
+        guard !current.destinations.isEmpty else {
+            do {
+                exportQueue[queueIndex].destinations = try Self.plannedOutputURLs(
+                    for: current.items, config: current.config, directory: current.outputDirectory,
+                    suffix: suffix, reservedPaths: reservedExportPaths
+                )
+            } catch {
+                exportQueue[queueIndex].status = .failed("Could not inspect the export folder: \(error.localizedDescription)")
+                return
+            }
+            startRun(jobID: current.id, indices: Array(current.items.indices))
+            return
+        }
+
+        let failures = current.failures.sorted { $0.index < $1.index }
+        guard !failures.isEmpty else { return }
+        // Items retried together must not be re-planned onto each other's paths.
+        var reserved = reservedExportPaths
+        reserved.formUnion(failures.map { Self.exportPathKey(current.destinations[$0.index]) })
+        for failure in failures {
+            let planned = current.destinations[failure.index]
+            do {
+                // A path is only "reserved against" this item when another job
+                // or another retried item holds it, not the item's own plan.
+                var others = reserved
+                if !reservedExportPaths.contains(Self.exportPathKey(planned)) {
+                    others.remove(Self.exportPathKey(planned))
+                }
+                let destination = try Self.retryDestination(
+                    planned: planned,
+                    leftPartialFile: failure.leftPartialFile,
+                    item: current.items[failure.index],
+                    config: current.config,
+                    directory: current.outputDirectory,
+                    suffix: suffix,
+                    reservedPaths: others
+                )
+                reserved.insert(Self.exportPathKey(destination))
+                exportQueue[queueIndex].destinations[failure.index] = destination
+            } catch {
+                exportQueue[queueIndex].status = .failed("Could not inspect the export folder: \(error.localizedDescription)")
+                return
+            }
+        }
+        startRun(jobID: current.id, indices: failures.map(\.index))
     }
 
     func cancelJob(_ job: ExportJob) {
@@ -621,6 +729,24 @@ struct PhotoItem: Identifiable, Hashable, Sendable {
     func hash(into hasher: inout Hasher) { hasher.combine(id) }
 }
 
+/// One item that failed to export, with the reason shown in the queue popover.
+struct ExportItemFailure: Identifiable, Equatable, Sendable {
+    /// Index into the job's `items` / `destinations`.
+    let index: Int
+    let fileName: String
+    let message: String
+    /// A file exists at the planned path after the failure — i.e. this
+    /// attempt's own partial output, which a retry may safely overwrite.
+    let leftPartialFile: Bool
+    var id: Int { index }
+}
+
+enum ExportItemOutcome: Sendable {
+    case succeeded
+    case failed(ExportItemFailure)
+    case cancelled
+}
+
 struct ExportJob: Identifiable {
     let id = UUID()
     let items: [PhotoItem]
@@ -630,6 +756,10 @@ struct ExportJob: Identifiable {
     var progress: Double = 0
     var completedCount: Int = 0
     var status: JobStatus = .queued
+    /// Planned output path for each item, reserved when the job starts.
+    var destinations: [URL] = []
+    /// Per-item errors from the latest run; empty unless `status` is `.failed`.
+    var failures: [ExportItemFailure] = []
 
     enum JobStatus: Equatable {
         case queued, running, done, cancelled, failed(String)

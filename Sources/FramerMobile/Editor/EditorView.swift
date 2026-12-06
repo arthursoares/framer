@@ -46,9 +46,7 @@ struct EditorView: View {
     @State private var showingOriginal = false
     @State private var selectedPickerItems: [PhotosPickerItem] = []
     @State private var photoImporter = PhotoImportCoordinator()
-    @State private var isExporting = false
-    @State private var exportProgress: Double = 0
-    @State private var exportTotal: Int = 0
+    @State private var shareCoordinator = ShareCoordinator()
     @State private var operationAlert: EditorOperationAlert?
 
     private var layersBinding: Binding<[CompositionLayer]> {
@@ -114,6 +112,8 @@ struct EditorView: View {
                     Text(appState.selectedPhoto?.url.deletingPathExtension().lastPathComponent ?? "Framer")
                         .font(AppFont.body(14, weight: .medium))
                         .foregroundStyle(Color.text0)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
                 }
                 ToolbarItem(placement: .topBarLeading) {
                     PhotosPicker(
@@ -143,7 +143,7 @@ struct EditorView: View {
                     if viewModel.previewImage != nil {
                         Menu {
                             Button {
-                                shareImage()
+                                shareCurrent()
                             } label: {
                                 Label("Share Current", systemImage: "square.and.arrow.up")
                             }
@@ -174,23 +174,45 @@ struct EditorView: View {
                 Color.black.opacity(0.5)
                     .ignoresSafeArea()
                     .overlay {
-                        ProgressView("Loading photos...")
-                            .tint(Color.accent)
-                            .padding(24)
-                            .background(Color.surface2, in: RoundedRectangle(cornerRadius: CornerRadius.lg))
+                        VStack(spacing: 12) {
+                            ProgressView("Loading photos...")
+                                .tint(Color.accent)
+                            Button("Cancel") {
+                                photoImporter.cancel()
+                                selectedPickerItems.removeAll()
+                            }
+                            .font(AppFont.buttonText)
+                            .foregroundStyle(Color.accent)
+                            .frame(minWidth: 44, minHeight: 44)
+                            .accessibilityHint("Stops loading photos")
+                        }
+                        .padding(24)
+                        .background(Color.surface2, in: RoundedRectangle(cornerRadius: CornerRadius.lg))
                     }
             }
-            if isExporting {
+            if shareCoordinator.isRunning {
                 Color.black.opacity(0.5)
                     .ignoresSafeArea()
                     .overlay {
                         VStack(spacing: 12) {
-                            ProgressView(value: exportProgress, total: Double(exportTotal))
-                                .tint(Color.accent)
-                                .frame(width: 200)
-                            Text("Exporting \(Int(exportProgress))/\(exportTotal)...")
+                            ProgressView(
+                                value: Double(shareCoordinator.completed),
+                                total: Double(max(1, shareCoordinator.total))
+                            )
+                            .tint(Color.accent)
+                            .frame(width: 200)
+                            Text(shareCoordinator.total == 1
+                                 ? "Preparing photo..."
+                                 : "Preparing \(shareCoordinator.completed)/\(shareCoordinator.total)...")
                                 .font(AppFont.body(13))
                                 .foregroundStyle(Color.text1)
+                            Button("Cancel") {
+                                shareCoordinator.cancel()
+                            }
+                            .font(AppFont.buttonText)
+                            .foregroundStyle(Color.accent)
+                            .frame(minWidth: 44, minHeight: 44)
+                            .accessibilityHint("Stops preparing photos for sharing")
                         }
                         .padding(24)
                         .background(Color.surface2, in: RoundedRectangle(cornerRadius: CornerRadius.lg))
@@ -238,6 +260,7 @@ struct EditorView: View {
         }
         .onDisappear {
             photoImporter.cancel()
+            shareCoordinator.cancel()
         }
         .alert(item: $operationAlert) { alert in
             Alert(
@@ -340,22 +363,16 @@ struct EditorView: View {
             var newItems: [PhotoItem] = []
             var temporaryURLs: [URL] = []
             var failureCount = 0
-            for item in items {
+            for (offset, item) in items.enumerated() {
                 guard !Task.isCancelled else { break }
-                do {
-                    guard let data = try await item.loadTransferable(type: Data.self) else {
-                        failureCount += 1
-                        continue
-                    }
-                    let tempURL = FileManager.default.temporaryDirectory
-                        .appendingPathComponent(UUID().uuidString)
-                        .appendingPathExtension("jpg")
-                    try data.write(to: tempURL, options: .atomic)
-                    temporaryURLs.append(tempURL)
-                    newItems.append(PhotoItem(url: tempURL))
-                } catch {
-                    failureCount += 1
+                // Keeps the original bytes, name and type (see PhotoImportLoader).
+                let number = appState.library.count + offset + 1
+                guard let loaded = await PhotoImportLoader.load(item, index: number) else {
+                    if !Task.isCancelled { failureCount += 1 }
+                    continue
                 }
+                temporaryURLs.append(loaded.folder)
+                newItems.append(loaded.item)
             }
             return PhotoImportResult(
                 items: newItems,
@@ -374,119 +391,60 @@ struct EditorView: View {
     }
 
     private func shareAllProcessed() {
-        guard !appState.library.isEmpty else { return }
-        isExporting = true
-        exportProgress = 0
-        exportTotal = appState.library.count
-        let items = appState.library
-        let config = appState.currentConfig
+        startShare(items: appState.library)
+    }
 
-        Task {
-            defer { isExporting = false }
-            var exportedFiles: [URL] = []
-            var failedCount = 0
-            var completedCount = 0
-            let maxConcurrency = Self.shareAllConcurrency(itemCount: items.count)
+    /// Same full-resolution render as Share All, for the selected photo only,
+    /// so format, quality and metadata settings apply to what is shared.
+    private func shareCurrent() {
+        guard let photo = appState.selectedPhoto else { return }
+        startShare(items: [photo])
+    }
 
-            await withTaskGroup(of: URL?.self) { group in
-                var nextIndex = 0
-
-                func enqueue() {
-                    guard nextIndex < items.count else { return }
-                    let item = items[nextIndex]
-                    nextIndex += 1
-                    group.addTask {
-                        let processor = FrameProcessor()
-                        let tempURL = FileManager.default.temporaryDirectory
-                            .appendingPathComponent(UUID().uuidString)
-                            .appendingPathExtension(config.outputFormat == .png ? "png" : "jpg")
-                        do {
-                            try await processor.process(input: item.url, output: tempURL, config: config, rotation: item.rotation)
-                            return tempURL
-                        } catch {
-                            return nil
-                        }
-                    }
-                }
-
-                for _ in 0..<maxConcurrency {
-                    enqueue()
-                }
-
-                while let result = await group.next() {
-                    completedCount += 1
-                    exportProgress = Double(completedCount)
-                    if let url = result {
-                        exportedFiles.append(url)
-                    } else {
-                        failedCount += 1
-                    }
-                    enqueue()
-                }
-            }
-
-            guard !exportedFiles.isEmpty else {
-                operationAlert = EditorOperationAlert(
-                    title: "Photos Not Shared",
-                    message: "Framer couldn’t prepare any photos for sharing."
-                )
-                return
-            }
-            let completionFeedback = BatchShareCompletion.partialFailureAlert(
-                exportedCount: exportedFiles.count,
-                totalCount: items.count,
-                failedCount: failedCount
-            )
-            // Share all processed images
-            let activityVC = UIActivityViewController(activityItems: exportedFiles, applicationActivities: nil)
-            activityVC.completionWithItemsHandler = { _, _, _, _ in
-                Task { @MainActor in
-                    BatchShareCompletion.finish(
-                        temporaryFiles: exportedFiles,
-                        feedback: completionFeedback
-                    ) { operationAlert = $0 }
-                }
-            }
-            guard let windowScene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
-                  let rootVC = windowScene.windows.first?.rootViewController else {
-                BatchShareCompletion.finish(temporaryFiles: exportedFiles, feedback: nil) { _ in }
-                operationAlert = EditorOperationAlert(
-                    title: "Photos Not Shared",
-                    message: "Framer couldn’t open the share sheet. Try again."
-                )
-                return
-            }
-            var presenter = rootVC
-            while let presented = presenter.presentedViewController { presenter = presented }
-            activityVC.popoverPresentationController?.sourceView = presenter.view
-            presenter.present(activityVC, animated: true)
+    private func startShare(items: [PhotoItem]) {
+        let totalCount = items.count
+        shareCoordinator.start(items: items, config: appState.currentConfig) { result in
+            presentShareSheet(for: result, totalCount: totalCount)
         }
     }
 
-    private nonisolated static func shareAllConcurrency(itemCount: Int) -> Int {
-        guard itemCount > 0 else { return 1 }
-        return min(2, itemCount)
-    }
-
-    private func shareImage() {
-        guard let image = viewModel.previewImage else { return }
-        let activityVC = UIActivityViewController(
-            activityItems: [image],
-            applicationActivities: nil
+    private func presentShareSheet(for result: ShareRenderResult, totalCount: Int) {
+        let noun = totalCount == 1 ? "Photo" : "Photos"
+        guard !result.files.isEmpty else {
+            BatchShareCompletion.finish(temporaryFiles: [result.workDirectory], feedback: nil) { _ in }
+            operationAlert = EditorOperationAlert(
+                title: "\(noun) Not Shared",
+                message: totalCount == 1
+                    ? "Framer couldn’t prepare this photo for sharing."
+                    : "Framer couldn’t prepare any photos for sharing."
+            )
+            return
+        }
+        let completionFeedback = BatchShareCompletion.partialFailureAlert(
+            exportedCount: result.files.count,
+            totalCount: totalCount,
+            failedCount: result.failedCount
         )
+        let activityVC = UIActivityViewController(activityItems: result.files, applicationActivities: nil)
+        activityVC.completionWithItemsHandler = { _, _, _, _ in
+            Task { @MainActor in
+                BatchShareCompletion.finish(
+                    temporaryFiles: [result.workDirectory],
+                    feedback: completionFeedback
+                ) { operationAlert = $0 }
+            }
+        }
         guard let windowScene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
               let rootVC = windowScene.windows.first?.rootViewController else {
+            BatchShareCompletion.finish(temporaryFiles: [result.workDirectory], feedback: nil) { _ in }
             operationAlert = EditorOperationAlert(
-                title: "Photo Not Shared",
+                title: "\(noun) Not Shared",
                 message: "Framer couldn’t open the share sheet. Try again."
             )
             return
         }
-        // Find the topmost presented VC
         var presenter = rootVC
-        while let presented = presenter.presentedViewController {
-            presenter = presented
-        }
+        while let presented = presenter.presentedViewController { presenter = presented }
         activityVC.popoverPresentationController?.sourceView = presenter.view
         presenter.present(activityVC, animated: true)
     }

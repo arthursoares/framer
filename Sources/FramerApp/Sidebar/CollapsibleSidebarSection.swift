@@ -78,7 +78,7 @@ struct CollapsibleSidebarSection<Content: View, CollapsedContent: View>: View {
             .clipped()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .animation(.easeInOut(duration: 0.18), value: isExpanded)
+        .motion(.easeInOut(duration: 0.18), value: isExpanded)
     }
 }
 

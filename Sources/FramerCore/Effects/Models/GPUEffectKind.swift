@@ -149,13 +149,13 @@ public enum GPUEffectKind: String, Codable, Hashable, Sendable, CaseIterable {
         case .contour:       return "map"
         case .pixelSort:     return "rectangle.split.3x1"
         case .blockify:      return "square.grid.3x3.fill"
-        case .threshold:     return "circle.lefthalf.filled"
+        case .threshold:     return "square.lefthalf.filled"
         case .edgeDetection: return "scope"
         case .crosshatch:    return "line.diagonal"
         case .waveLines:     return "waveform"
-        case .noiseField:    return "sparkle"
+        case .noiseField:    return "scribble.variable"
         case .voronoi:       return "hexagon"
-        case .vhs:           return "tv"
+        case .vhs:           return "recordingtape"
         }
     }
 

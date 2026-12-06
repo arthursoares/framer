@@ -24,8 +24,8 @@ public final class ConfigUndoCoalescer {
     /// Feed every observed config change here.
     /// - Parameters:
     ///   - actionName: the Edit-menu title for the undo step ("Undo Apply
-    ///     Preset"). Callers that know what the edit was pass it; others get
-    ///     the generic "Edit".
+    ///     Preset"). Callers that know what the edit was pass it; otherwise
+    ///     it is derived from the change (`actionName(from:to:)`).
     ///   - current: reads the live config (used at undo time to build redo).
     ///   - restore: writes the config back (the undo/redo action).
     public func configChanged(
@@ -46,7 +46,7 @@ public final class ConfigUndoCoalescer {
             burstActive = true
             register(
                 baseline: old,
-                actionName: actionName ?? "Edit",
+                actionName: actionName ?? Self.actionName(from: old, to: new),
                 undoManager: undoManager,
                 current: current,
                 restore: restore
@@ -58,6 +58,20 @@ public final class ConfigUndoCoalescer {
             guard !Task.isCancelled else { return }
             self?.burstActive = false
         }
+    }
+
+    /// Menu title for an undo entry, so Edit shows "Undo Delete Layer" rather
+    /// than a generic "Undo Edit". Layer structure changes are recognised by
+    /// layer-id sets/order; everything else stays "Edit".
+    public static func actionName(from old: ProcessingConfig, to new: ProcessingConfig) -> String {
+        let oldIDs = (old.layers ?? []).map(\.id)
+        let newIDs = (new.layers ?? []).map(\.id)
+        guard oldIDs != newIDs else { return "Edit" }
+        let oldSet = Set(oldIDs), newSet = Set(newIDs)
+        if newIDs.count == oldIDs.count + 1, oldSet.isSubset(of: newSet) { return "Add Layer" }
+        if newIDs.count == oldIDs.count - 1, newSet.isSubset(of: oldSet) { return "Delete Layer" }
+        if oldSet == newSet, newIDs.count == oldIDs.count { return "Reorder Layers" }
+        return "Edit"
     }
 
     private func register(

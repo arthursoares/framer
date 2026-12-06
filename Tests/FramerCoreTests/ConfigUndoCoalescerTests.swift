@@ -49,10 +49,26 @@ final class ConfigUndoCoalescerTests: XCTestCase {
 
     // MARK: - Naming
 
-    func test_unnamedEditUsesTheGenericName() {
+    func test_unnamedEditUsesTheDerivedName() {
+        // No override: the name comes from `ConfigUndoCoalescer.actionName(from:to:)`.
+        let plain = Harness(config(padding: 100))
+        plain.edit(to: config(padding: 120))
+        XCTAssertEqual(plain.undoManager.undoActionName, "Edit")
+
+        var withLayer = config(padding: 100)
+        withLayer.layers = [.border(BorderLayerParams())]
+        let layered = Harness(config(padding: 100))
+        layered.edit(to: withLayer)
+        XCTAssertEqual(layered.undoManager.undoActionName, "Add Layer")
+    }
+
+    func test_explicitNameOverridesTheDerivedName() {
+        // Same layer-adding change as above, but the caller names it.
+        var withLayer = config(padding: 100)
+        withLayer.layers = [.border(BorderLayerParams())]
         let harness = Harness(config(padding: 100))
-        harness.edit(to: config(padding: 120))
-        XCTAssertEqual(harness.undoManager.undoActionName, "Edit")
+        harness.edit(to: withLayer, actionName: "Apply Preset")
+        XCTAssertEqual(harness.undoManager.undoActionName, "Apply Preset")
     }
 
     func test_explicitActionNameNamesTheStep() {

@@ -101,7 +101,7 @@ final class FilmstripKeyboardAnchorView: NSView {
 
         switch action {
         case .deleteSelected:
-            withAnimation { appState.removeSelected() }
+            Motion.withAnimation { appState.removeSelected() }
         case .previousPhoto:
             appState.selectAdjacentPhoto(forward: false)
         case .nextPhoto:

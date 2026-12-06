@@ -18,6 +18,16 @@ final class ThemeContrastTests: XCTestCase {
         }
     }
 
+    func test_errorTextClearsNormalTextContrastOnAppSurfaces() throws {
+        let surfaces: [Color] = [.surface0, .surface1, .surface2, .surface3, .surface4]
+        for (index, surface) in surfaces.enumerated() {
+            let foreground = try luminance(.errorText)
+            let background = try luminance(surface)
+            let ratio = (max(foreground, background) + 0.05) / (min(foreground, background) + 0.05)
+            XCTAssertGreaterThanOrEqual(ratio, 4.5, "errorText on surface\(index): \(ratio):1")
+        }
+    }
+
     private func luminance(_ color: Color) throws -> Double {
         let rgb = try XCTUnwrap(NSColor(color).usingColorSpace(.sRGB))
         let linear = [rgb.redComponent, rgb.greenComponent, rgb.blueComponent].map { component in
