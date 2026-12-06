@@ -112,6 +112,8 @@ struct EditorView: View {
                     Text(appState.selectedPhoto?.url.deletingPathExtension().lastPathComponent ?? "Framer")
                         .font(AppFont.body(14, weight: .medium))
                         .foregroundStyle(Color.text0)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
                 }
                 ToolbarItem(placement: .topBarLeading) {
                     PhotosPicker(
@@ -172,10 +174,20 @@ struct EditorView: View {
                 Color.black.opacity(0.5)
                     .ignoresSafeArea()
                     .overlay {
-                        ProgressView("Loading photos...")
-                            .tint(Color.accent)
-                            .padding(24)
-                            .background(Color.surface2, in: RoundedRectangle(cornerRadius: CornerRadius.lg))
+                        VStack(spacing: 12) {
+                            ProgressView("Loading photos...")
+                                .tint(Color.accent)
+                            Button("Cancel") {
+                                photoImporter.cancel()
+                                selectedPickerItems.removeAll()
+                            }
+                            .font(AppFont.buttonText)
+                            .foregroundStyle(Color.accent)
+                            .frame(minWidth: 44, minHeight: 44)
+                            .accessibilityHint("Stops loading photos")
+                        }
+                        .padding(24)
+                        .background(Color.surface2, in: RoundedRectangle(cornerRadius: CornerRadius.lg))
                     }
             }
             if shareCoordinator.isRunning {
@@ -351,22 +363,16 @@ struct EditorView: View {
             var newItems: [PhotoItem] = []
             var temporaryURLs: [URL] = []
             var failureCount = 0
-            for item in items {
+            for (offset, item) in items.enumerated() {
                 guard !Task.isCancelled else { break }
-                do {
-                    guard let data = try await item.loadTransferable(type: Data.self) else {
-                        failureCount += 1
-                        continue
-                    }
-                    let tempURL = FileManager.default.temporaryDirectory
-                        .appendingPathComponent(UUID().uuidString)
-                        .appendingPathExtension("jpg")
-                    try data.write(to: tempURL, options: .atomic)
-                    temporaryURLs.append(tempURL)
-                    newItems.append(PhotoItem(url: tempURL))
-                } catch {
-                    failureCount += 1
+                // Keeps the original bytes, name and type (see PhotoImportLoader).
+                let number = appState.library.count + offset + 1
+                guard let loaded = await PhotoImportLoader.load(item, index: number) else {
+                    if !Task.isCancelled { failureCount += 1 }
+                    continue
                 }
+                temporaryURLs.append(loaded.folder)
+                newItems.append(loaded.item)
             }
             return PhotoImportResult(
                 items: newItems,
