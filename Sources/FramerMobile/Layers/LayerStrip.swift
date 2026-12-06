@@ -15,10 +15,37 @@ struct LayerStrip: View {
 
     @State private var draggingID: UUID?
     @State private var dropTargetIndex: Int?
+    /// Set when a layer is added or duplicated so the strip (capped at 220pt)
+    /// scrolls the new row into view.
+    @State private var scrollTargetID: UUID?
 
     var body: some View {
+        ScrollViewReader { proxy in
+            stripContent
+                .onChange(of: scrollTargetID) { _, id in
+                    guard let id else { return }
+                    Task { @MainActor in
+                        try? await Task.sleep(for: .milliseconds(50))
+                        proxy.scrollTo(id, anchor: .center)
+                        scrollTargetID = nil
+                    }
+                }
+        }
+    }
+
+    private var stripContent: some View {
         ScrollView {
             VStack(spacing: 4) {
+                if layers.wrappedValue.count > 1 {
+                    // Render order is the array order (first layer applied first).
+                    Text("Applied top → bottom")
+                        .font(AppFont.body(11, weight: .regular))
+                        .foregroundStyle(Color.text3)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 4)
+                        .accessibilityLabel("Layers are applied from top to bottom")
+                }
+
                 ForEach(Array(layers.wrappedValue.enumerated()), id: \.element.id) { index, layer in
                     VStack(spacing: 0) {
                         // Drop indicator above this row
@@ -40,6 +67,9 @@ struct LayerStrip: View {
                             }
                             .accessibilityAction(named: Text("Move \(layer.label) down")) {
                                 moveLayer(layer.id, direction: .down)
+                            }
+                            .accessibilityAction(named: Text("Duplicate \(layer.label) layer")) {
+                                duplicateLayer(layer.id)
                             }
                             .accessibilityAction(named: Text("Delete \(layer.label) layer")) {
                                 deleteLayer(layer.id)
@@ -74,6 +104,7 @@ struct LayerStrip: View {
                             }
                         }
                     }
+                    .id(layer.id)
                 }
 
                 addLayerButton
@@ -130,6 +161,14 @@ struct LayerStrip: View {
 
     private func addLayer(_ layer: CompositionLayer) {
         layers.wrappedValue.append(layer)
+        scrollTargetID = layer.id
+    }
+
+    private func duplicateLayer(_ layerID: UUID) {
+        var updated = layers.wrappedValue
+        guard let copyID = updated.duplicateLayer(id: layerID) else { return }
+        layers.wrappedValue = updated
+        scrollTargetID = copyID
     }
 
     private func toggleVisibility(for layerID: UUID) {
@@ -175,10 +214,12 @@ struct LayerRow: View {
                     .foregroundStyle(layer.isEnabled ? Color.text0 : Color.text2)
                     .fixedSize(horizontal: false, vertical: true)
 
-                Text(layer.accessibilitySummary)
-                    .font(AppFont.badgeSummary)
-                    .foregroundStyle(Color.text3)
-                    .fixedSize(horizontal: false, vertical: true)
+                if !layer.accessibilitySummary.isEmpty {
+                    Text(layer.accessibilitySummary)
+                        .font(AppFont.badgeSummary)
+                        .foregroundStyle(Color.text3)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
 
             Spacer()
@@ -287,8 +328,9 @@ extension CompositionLayer {
         case .dither(let p): return p.algorithm.label
         case .aspectRatio(let p): return "\(p.ratioWidth):\(p.ratioHeight)"
         case .lut(let p): return p.lutName.isEmpty ? "None" : p.lutName
-        case .shader(let p): return p.style.label
-        case .gpuEffect(let p): return p.kind.label
+        // The row title already names the effect; only non-default
+        // blend/opacity is worth a second line (empty → line hidden).
+        case .shader, .gpuEffect: return compositeSummary
         }
     }
 }
