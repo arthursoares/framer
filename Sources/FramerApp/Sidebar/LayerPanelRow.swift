@@ -45,11 +45,39 @@ struct LayerPanelRow: View {
     /// Invoked when a reorder drag begins from this row's grip handle, so the
     /// owning list can mark the row as the active drag source.
     var onDragStart: () -> Void = {}
+    /// Inserts a copy of this layer directly below it. Nil hides the command.
+    var onDuplicate: (() -> Void)?
 
     @State private var isHovering = false
-    @State private var isExpanded = false
+    @State private var isExpanded: Bool
     @State private var isHoveringVisibilityToggle = false
     @State private var isHoveringDelete = false
+    @FocusState private var isDeleteFocused: Bool
+
+    /// - Parameter startsExpanded: true for a layer the user has just added
+    ///   or duplicated, so its controls are immediately visible. Only read
+    ///   when the row is first created.
+    init(
+        layer: Binding<CompositionLayer>,
+        isDragging: Bool,
+        isDropTarget: Bool,
+        startsExpanded: Bool = false,
+        onDelete: @escaping () -> Void,
+        onMoveUp: (() -> Void)? = nil,
+        onMoveDown: (() -> Void)? = nil,
+        onDragStart: @escaping () -> Void = {},
+        onDuplicate: (() -> Void)? = nil
+    ) {
+        _layer = layer
+        self.isDragging = isDragging
+        self.isDropTarget = isDropTarget
+        self.onDelete = onDelete
+        self.onMoveUp = onMoveUp
+        self.onMoveDown = onMoveDown
+        self.onDragStart = onDragStart
+        self.onDuplicate = onDuplicate
+        _isExpanded = State(initialValue: startsExpanded)
+    }
 
     @Environment(\.sidebarMetrics) private var metrics
 
@@ -76,12 +104,14 @@ struct LayerPanelRow: View {
 
                         Spacer()
 
-                        Text(layerSummary)
-                            .font(AppFont.badgeSummary)
-                            .foregroundStyle(summaryColor)
-                            .padding(.horizontal, LayerPanelRowLayout.badgeHorizontalPadding)
-                            .padding(.vertical, LayerPanelRowLayout.badgeVerticalPadding)
-                            .background(Color.surface4, in: Capsule())
+                        if !layerSummary.isEmpty {
+                            Text(layerSummary)
+                                .font(AppFont.badgeSummary)
+                                .foregroundStyle(summaryColor)
+                                .padding(.horizontal, LayerPanelRowLayout.badgeHorizontalPadding)
+                                .padding(.vertical, LayerPanelRowLayout.badgeVerticalPadding)
+                                .background(Color.surface4, in: Capsule())
+                        }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .contentShape(Rectangle())
@@ -90,6 +120,13 @@ struct LayerPanelRow: View {
                 .accessibilityLabel(layer.label)
                 .accessibilityValue(isExpanded ? "Expanded" : "Collapsed")
                 .accessibilityHint("Expand or collapse layer controls")
+                // VoiceOver / Switch Control equivalents of the drag handle,
+                // context menu and hover-only delete button (mirrors the iOS
+                // layer strip's custom actions).
+                .accessibilityAction(named: Text("Move \(layer.label) up")) { onMoveUp?() }
+                .accessibilityAction(named: Text("Move \(layer.label) down")) { onMoveDown?() }
+                .accessibilityAction(named: Text("Duplicate \(layer.label) layer")) { onDuplicate?() }
+                .accessibilityAction(named: Text("Delete \(layer.label) layer")) { onDelete() }
 
                 Button {
                     layer.isEnabled.toggle()
@@ -102,6 +139,7 @@ struct LayerPanelRow: View {
                 }
                 .buttonStyle(.plain)
                 .onHover { isHoveringVisibilityToggle = $0 }
+                .help(layer.isEnabled ? "Hide layer" : "Show layer")
                 .accessibilityLabel(layer.isEnabled ? "Disable layer" : "Enable layer")
 
                 Button {
@@ -114,9 +152,17 @@ struct LayerPanelRow: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .focused($isDeleteFocused)
                 .onHover { isHoveringDelete = $0 }
-                .opacity(isHovering ? 1 : 0.4)
+                // Revealed on row hover or keyboard focus. Resting 0.4 opacity
+                // made a small destructive target look permanently armed next
+                // to the visibility toggle. Always laid out, so showing it
+                // never shifts the row; the context menu and VoiceOver action
+                // cover non-pointer use.
+                .opacity(isHovering || isDeleteFocused ? 1 : 0)
                 .animation(LayerPanelRowLayout.hoverAnimation, value: isHovering)
+                .padding(.leading, LayerPanelRowLayout.deleteLeadingGap)
+                .help("Delete layer (⌘Z to undo)")
                 .accessibilityLabel("Delete layer")
             }
             .padding(.horizontal, LayerPanelRowLayout.headerHorizontalPadding)
@@ -155,6 +201,14 @@ struct LayerPanelRow: View {
             if let onMoveDown {
                 Button { onMoveDown() } label: {
                     Label("Move Down", systemImage: "chevron.down")
+                }
+            }
+
+            if let onDuplicate {
+                Divider()
+
+                Button { onDuplicate() } label: {
+                    Label("Duplicate Layer", systemImage: "plus.square.on.square")
                 }
             }
 
@@ -337,10 +391,10 @@ struct LayerPanelRow: View {
             return "\(params.ratioWidth):\(params.ratioHeight)"
         case .lut(let params):
             return params.lutName.isEmpty ? "None" : params.lutName
-        case .shader(let params):
-            return params.style.label
-        case .gpuEffect(let params):
-            return params.kind.label
+        case .shader, .gpuEffect:
+            // The row title already names the effect; the badge only carries
+            // non-default blend/opacity (empty → no badge).
+            return layer.compositeSummary
         }
     }
 }
@@ -378,6 +432,9 @@ private enum LayerPanelRowLayout {
     static let visibilityWidth = Spacing.xl + (Spacing.xs * 2)
     static let visibilityHeight = Spacing.xl + Spacing.xs
     static let deleteWidth = Spacing.xl + Spacing.xs
+    /// Extra gap between the visibility toggle and the delete button so the
+    /// destructive control isn't a near-miss of the adjacent toggle.
+    static let deleteLeadingGap = Spacing.xs
     static let deleteHeight = Spacing.xl + Spacing.xs
     static let headerHorizontalPadding = Spacing.xs * 2
     static let headerVerticalPadding = Spacing.xs * 2
