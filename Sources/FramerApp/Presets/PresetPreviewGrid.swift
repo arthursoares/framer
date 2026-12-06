@@ -58,16 +58,12 @@ struct PresetPreviewGrid: View {
                         isActive: appState.activePresetName == preset.name,
                         thumbnail: appState.selectedPhoto != nil ? appState.presetThumbnailCache.thumbnail(for: preset.id) : nil,
                         onTap: {
-                            appState.currentConfig = preset.config
-                            appState.activePresetName = preset.name
-                            appState.appliedPresetConfig = preset.config
+                            appState.applyPreset(preset)
                         }
                     )
                     .contextMenu {
                         Button {
-                            appState.currentConfig = preset.config
-                            appState.activePresetName = preset.name
-                            appState.appliedPresetConfig = preset.config
+                            appState.applyPreset(preset)
                         } label: {
                             Label("Apply", systemImage: "checkmark.circle")
                         }

@@ -60,6 +60,7 @@
 		66B12BD55EAE11AE1657CBAE /* SidebarLayoutPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8E704CEA7DD5812C7E8E102 /* SidebarLayoutPolicyTests.swift */; };
 		676D99BB05EACD4F6C22E4E9 /* LayerPanelRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = D6C97FA89C679CAAAC4C845E /* LayerPanelRow.swift */; };
 		6869CE851AD2FF1ECE4FBE33 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = EB6E8A8442D81994991589AE /* Assets.xcassets */; };
+		6AD0FABB4F79387271507530 /* AppStateUndoTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 06B59EC462E09D4A0A8A367E /* AppStateUndoTests.swift */; };
 		6D03D0240A8EA39304652EE3 /* StyledToggle.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC4884C31EB565ED16A086DE /* StyledToggle.swift */; };
 		6DB96B62D16D31C822C1E0FD /* ZoomIndicator.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF1AFA1E768D2A7B8991C8FA /* ZoomIndicator.swift */; };
 		71288A7B65CF0F1353EED346 /* AppState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2CCD20EFA5AE852B42CBE53D /* AppState.swift */; };
@@ -149,6 +150,7 @@
 		01EF65EB1520BFE66525A8E0 /* DesktopInteractionUXTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesktopInteractionUXTests.swift; sourceTree = "<group>"; };
 		04ED7A26C243E674A008AF14 /* OverlayControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OverlayControls.swift; sourceTree = "<group>"; };
 		0688E0FFDF5CFC624EEB29D3 /* ZoomState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ZoomState.swift; sourceTree = "<group>"; };
+		06B59EC462E09D4A0A8A367E /* AppStateUndoTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppStateUndoTests.swift; sourceTree = "<group>"; };
 		07CE80E5C2C968E54B507CD5 /* LayerListSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LayerListSection.swift; sourceTree = "<group>"; };
 		0858476C646A4300F86AAECA /* OverlayLayerControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OverlayLayerControls.swift; sourceTree = "<group>"; };
 		09F1AD4BE3C7D66E551907F8 /* GPUEffectControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GPUEffectControls.swift; sourceTree = "<group>"; };
@@ -325,6 +327,7 @@
 		3D112084E55AB440513006CA /* FramerAppTests */ = {
 			isa = PBXGroup;
 			children = (
+				06B59EC462E09D4A0A8A367E /* AppStateUndoTests.swift */,
 				01EF65EB1520BFE66525A8E0 /* DesktopInteractionUXTests.swift */,
 				8D366DD4B72BBFAE3803BD1D /* FilmstripKeyboardPolicyTests.swift */,
 				698051BBA81FC643D0AF94C7 /* InspectorOutputControlStateTests.swift */,
@@ -857,6 +860,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				6AD0FABB4F79387271507530 /* AppStateUndoTests.swift in Sources */,
 				0A6D4D6AC2806684ADD18632 /* DesktopInteractionUXTests.swift in Sources */,
 				20098BC1DDE289DC6A901FD2 /* FilmstripKeyboardPolicyTests.swift in Sources */,
 				BD2F6A5D479CEB7072CBE89E /* InspectorOutputControlStateTests.swift in Sources */,
