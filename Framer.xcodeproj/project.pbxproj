@@ -120,6 +120,7 @@
 		F336B59AD1AE14EA68028F9D /* LayerPanelRowLayoutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EC113704BA8AB06C96F87E1 /* LayerPanelRowLayoutTests.swift */; };
 		F759843CE1F0172BFC9FF229 /* BorderControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = D86633E16A2493D249B0366F /* BorderControls.swift */; };
 		F89754262F08F10882B773EA /* SidebarMetricsEnvironment.swift in Sources */ = {isa = PBXBuildFile; fileRef = DE1FE2E9D507D47BFC56C2E1 /* SidebarMetricsEnvironment.swift */; };
+		F9B688E42F2EBDF2268206F9 /* ExportPreferencesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 37EA0AB0D7B3E872B946580F /* ExportPreferencesTests.swift */; };
 		FC5BB028D5897E5F76991EA5 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8154A40DD384301E5946B867 /* ContentView.swift */; };
 		FC79FBDAF4E782AEE11A281A /* StyledSlider.swift in Sources */ = {isa = PBXBuildFile; fileRef = 124FCD0A6152E9E3838DD5A1 /* StyledSlider.swift */; };
 /* End PBXBuildFile section */
@@ -165,6 +166,7 @@
 		2FB09F748B87A0265E2F0580 /* SidebarPreviewStrip.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SidebarPreviewStrip.swift; sourceTree = "<group>"; };
 		31D2CC0ACDC965EF2817C67B /* SidebarStateStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SidebarStateStyle.swift; sourceTree = "<group>"; };
 		3542BBBACEDB4B91751AC57E /* SidebarShell.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SidebarShell.swift; sourceTree = "<group>"; };
+		37EA0AB0D7B3E872B946580F /* ExportPreferencesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExportPreferencesTests.swift; sourceTree = "<group>"; };
 		3827C5E8D7C77A496F9D12F7 /* AspectRatioLayerControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AspectRatioLayerControls.swift; sourceTree = "<group>"; };
 		388ADD8B50D095C06DE84470 /* InspectorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InspectorView.swift; sourceTree = "<group>"; };
 		3FE688FA9CD9246744F2CEAD /* SidebarLayoutContainmentTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SidebarLayoutContainmentTests.swift; sourceTree = "<group>"; };
@@ -320,6 +322,7 @@
 			isa = PBXGroup;
 			children = (
 				01EF65EB1520BFE66525A8E0 /* DesktopInteractionUXTests.swift */,
+				37EA0AB0D7B3E872B946580F /* ExportPreferencesTests.swift */,
 				698051BBA81FC643D0AF94C7 /* InspectorOutputControlStateTests.swift */,
 				5EC113704BA8AB06C96F87E1 /* LayerPanelRowLayoutTests.swift */,
 				8F4005057620F710FB3C5103 /* LayerPanelRowStateResolverTests.swift */,
@@ -847,6 +850,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				0A6D4D6AC2806684ADD18632 /* DesktopInteractionUXTests.swift in Sources */,
+				F9B688E42F2EBDF2268206F9 /* ExportPreferencesTests.swift in Sources */,
 				BD2F6A5D479CEB7072CBE89E /* InspectorOutputControlStateTests.swift in Sources */,
 				F336B59AD1AE14EA68028F9D /* LayerPanelRowLayoutTests.swift in Sources */,
 				8B0B4CEE3882DC2ED4FBA8B3 /* LayerPanelRowStateResolverTests.swift in Sources */,

@@ -36,8 +36,22 @@ final class AppState {
     let presetThumbnailCache = PresetThumbnailCache()
 
 
-    init(presetStore: PresetStore = PresetStore(), initializeDefaults: Bool = true) {
+    /// Where Preferences live. Injectable so tests don't read the user's settings.
+    private let defaults: UserDefaults
+    /// Reveals a finished export's folder (Preferences → "Show output folder
+    /// in Finder after export"). Injectable for tests.
+    @ObservationIgnored var revealFolder: @MainActor (URL) -> Void = { NSWorkspace.shared.open($0) }
+
+    init(
+        presetStore: PresetStore = PresetStore(),
+        initializeDefaults: Bool = true,
+        defaults: UserDefaults = .standard
+    ) {
         self.presetStore = presetStore
+        self.defaults = defaults
+        // Preferences → Output seeds a *new session* only. Presets, restored
+        // state and the user's later edits all replace this explicitly.
+        currentConfig.outputFormat = ExportPreferences.outputFormat(defaults: defaults)
         if initializeDefaults {
             presetStore.initializeDefaults()
         }
@@ -347,6 +361,9 @@ final class AppState {
                     exportQueue[qIdx].status = failedCount > 0
                         ? .failed("\(failedCount) of \(items.count) failed")
                         : .done
+                    if failedCount == 0, ExportPreferences.opensFinderAfterExport(defaults: defaults) {
+                        revealFolder(directory)
+                    }
                 }
             }
         }
