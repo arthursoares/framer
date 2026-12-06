@@ -10,7 +10,11 @@ struct FramerApp: App {
     }
 
     var body: some Scene {
-        WindowGroup {
+        // A single window, not a `WindowGroup`: the editor shares one
+        // `AppState` (library, selection, config) and every menu command is a
+        // NotificationCenter broadcast, so a second window would mirror the
+        // first and ⌘O / ⌘E / ⌘⌫ would open one dialog per window.
+        Window("Framer", id: "main") {
             ContentView()
                 .environment(appState)
                 .preferredColorScheme(.dark)
