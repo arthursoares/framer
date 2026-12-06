@@ -299,7 +299,7 @@ struct CanvasView: View {
                         .buttonStyle(.bordered)
                 }
                 .font(AppFont.body(11))
-                .foregroundStyle(Color.error)
+                .foregroundStyle(Color.errorText)
                 .padding(8)
                 .background(Color.surface2, in: RoundedRectangle(cornerRadius: CornerRadius.md))
                 .padding()
