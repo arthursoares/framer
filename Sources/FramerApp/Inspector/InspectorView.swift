@@ -6,8 +6,10 @@ enum InspectorOutputControlState {
         outputFormat == .png ? "png" : "jpeg"
     }
 
-    static func applyFormatSelection(_ selection: String, to config: inout ProcessingConfig) {
-        config.outputFormat = selection == "png" ? .png : .jpeg(quality: 100)
+    /// `jpegQuality` is the quality used when switching to JPEG; the caller
+    /// passes the Preferences default (which falls back to 100).
+    static func applyFormatSelection(_ selection: String, to config: inout ProcessingConfig, jpegQuality: Int = 100) {
+        config.outputFormat = selection == "png" ? .png : .jpeg(quality: jpegQuality)
     }
 
     static func jpegQuality(for outputFormat: OutputFormat) -> Double? {
@@ -196,7 +198,11 @@ struct InspectorView: View {
     private var outputFormatBinding: Binding<String> {
         Binding(
             get: { InspectorOutputControlState.formatSelection(for: appState.currentConfig.outputFormat) },
-            set: { InspectorOutputControlState.applyFormatSelection($0, to: &appState.currentConfig) }
+            set: {
+                InspectorOutputControlState.applyFormatSelection(
+                    $0, to: &appState.currentConfig, jpegQuality: ExportPreferences.jpegQuality()
+                )
+            }
         )
     }
 }
