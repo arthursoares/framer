@@ -5,6 +5,7 @@ private enum ExportBarLayout {
     static let buttonSpacing = 4.0
     static let buttonVerticalPadding = 7.0
     static let queuePopoverWidth = 260.0
+    static let visibleFailureCount = 5
 }
 
 extension ExportJob.JobStatus {
@@ -410,6 +411,26 @@ struct ExportQueuePopover: View {
                         .font(AppFont.body(11))
                         .foregroundStyle(Color.text1)
                         .fixedSize(horizontal: false, vertical: true)
+                    ForEach(job.failures.prefix(ExportBarLayout.visibleFailureCount)) { failure in
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(failure.fileName)
+                                .font(AppFont.mono(9))
+                                .foregroundStyle(Color.text1)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                            Text(failure.message)
+                                .font(AppFont.body(10))
+                                .foregroundStyle(Color.text2)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .accessibilityElement(children: .combine)
+                        .help("\(failure.fileName): \(failure.message)")
+                    }
+                    if job.failures.count > ExportBarLayout.visibleFailureCount {
+                        Text("+\(job.failures.count - ExportBarLayout.visibleFailureCount) more")
+                            .font(AppFont.body(10))
+                            .foregroundStyle(Color.text3)
+                    }
                 }
             }
             Spacer()
@@ -446,8 +467,8 @@ struct ExportQueuePopover: View {
                         .foregroundStyle(Color.text2)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Retry failed export")
-                .help("Retry failed export")
+                .accessibilityLabel(retryLabel(for: job))
+                .help(retryLabel(for: job))
             }
         }
         .padding(.horizontal, metrics.expandedBodyInset)
@@ -457,6 +478,12 @@ struct ExportQueuePopover: View {
             RoundedRectangle(cornerRadius: CornerRadius.md)
                 .stroke(rowStyle.borderColor, lineWidth: 1)
         }
+    }
+
+    private func retryLabel(for job: ExportJob) -> String {
+        let count = job.failures.count
+        guard count > 0 else { return "Retry failed export" }
+        return "Retry \(count) failed \(count == 1 ? "photo" : "photos")"
     }
 
     private func jobRowStyle(_ job: ExportJob) -> SidebarStateStyle {
