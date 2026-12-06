@@ -6,6 +6,37 @@ private enum ExportBarLayout {
     static let buttonVerticalPadding = 7.0
     static let queuePopoverWidth = 260.0
     static let visibleFailureCount = 5
+    static let queueIndicatorVerticalPadding = 3.0
+    /// How long the "Exported N photos" confirmation stays in the footer.
+    static let completionMessageSeconds = 10.0
+}
+
+/// One-line description of what an export will write, so format, quality,
+/// metadata handling and file naming are visible before the folder picker.
+enum ExportSummary {
+    static func formatText(_ format: OutputFormat) -> String {
+        switch format {
+        case .png: return "PNG"
+        case .jpeg(let quality): return "JPEG \(quality)%"
+        }
+    }
+
+    /// The name the first file will get (a `_2` is added only if it is taken).
+    static func sampleFileName(config: ProcessingConfig, suffix: String, sourceName: String?) -> String {
+        let stem = sourceName.map { ($0 as NSString).deletingPathExtension } ?? "photo"
+        let ext = config.outputFormat == .png ? "png" : "jpg"
+        return "\(stem)_\(suffix).\(ext)"
+    }
+
+    static func settingsText(config: ProcessingConfig) -> String {
+        "\(formatText(config.outputFormat)) · \(config.noMetadata ? "EXIF removed" : "EXIF kept")"
+    }
+
+    static func text(config: ProcessingConfig, suffix: String, sourceName: String?) -> String {
+        "\(settingsText(config: config)) · \(sampleFileName(config: config, suffix: suffix, sourceName: sourceName))"
+    }
+
+    static let namingHelp = "Files are named <photo>_<preset or framed>.<ext>. If a name is already taken a number (_2) is added; existing files are never overwritten."
 }
 
 extension ExportJob.JobStatus {
@@ -32,76 +63,191 @@ struct ExportBar: View {
     @State private var pendingExportItems: [PhotoItem] = []
     @State private var selectedPresetIDs: Set<UUID> = []
     @State private var includeCurrentSettings = true
+    @State private var dismissedCompletionIDs: Set<UUID> = []
 
     var body: some View {
         VStack(spacing: 0) {
             Rectangle().fill(Color.borderDefault).frame(height: 1)
-            HStack(spacing: metrics.expandedBodyInset) {
-                actionButton(
-                    title: "Selected",
-                    actionDescription: "Export selected photos",
-                    systemImage: "square.and.arrow.up",
-                    count: appState.selectedItems.isEmpty ? nil : appState.selectedItems.count,
-                    stateStyle: .hover,
-                    countBackground: Color.surface3,
-                    countForeground: Color.text1,
-                    action: {
-                        promptAndExport(appState.library.filter { appState.selectedItems.contains($0.id) })
-                    }
-                )
-                .disabled(appState.selectedItems.isEmpty)
+            VStack(spacing: metrics.expandedBodyInset) {
+                HStack(spacing: metrics.expandedBodyInset) {
+                    actionButton(
+                        title: "Export Selected",
+                        actionDescription: "Export selected photos",
+                        systemImage: "square.and.arrow.up",
+                        count: appState.selectedItems.isEmpty ? nil : appState.selectedItems.count,
+                        stateStyle: .hover,
+                        countBackground: Color.surface3,
+                        countForeground: Color.text1,
+                        action: {
+                            directExport(selectedPhotos)
+                        }
+                    )
+                    .disabled(appState.selectedItems.isEmpty)
 
-                Spacer()
-
-                if !appState.exportQueue.isEmpty {
-                    Button {
-                        showingQueuePopover.toggle()
-                    } label: {
-                        queueIndicator
-                            .padding(.horizontal, metrics.outerInset)
-                            .padding(.vertical, ExportBarLayout.buttonVerticalPadding)
-                            .background(SidebarStateStyle.hover.backgroundColor, in: RoundedRectangle(cornerRadius: CornerRadius.md))
-                            .overlay {
-                                RoundedRectangle(cornerRadius: CornerRadius.md)
-                                    .stroke(SidebarStateStyle.hover.borderColor, lineWidth: 1)
-                            }
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Show export queue")
-                    .accessibilityValue(queueAccessibilityValue)
-                    .help("Show export progress and finished jobs")
-                    .popover(isPresented: $showingQueuePopover) {
-                        ExportQueuePopover()
-                    }
+                    actionButton(
+                        title: "Export All",
+                        actionDescription: "Export all photos",
+                        systemImage: "square.and.arrow.up.on.square",
+                        count: appState.library.isEmpty ? nil : appState.library.count,
+                        stateStyle: .selectedCurrent,
+                        countBackground: Color.accentGlow,
+                        countForeground: Color.accent,
+                        action: {
+                            directExport(appState.library)
+                        }
+                    )
+                    .disabled(appState.library.isEmpty)
                 }
 
-                actionButton(
-                    title: "All",
-                    actionDescription: "Export all photos",
-                    systemImage: "square.and.arrow.up.on.square",
-                    count: appState.library.isEmpty ? nil : appState.library.count,
-                    stateStyle: .selectedCurrent,
-                    countBackground: Color.accentGlow,
-                    countForeground: Color.accent,
-                    action: {
-                        promptAndExport(appState.library)
-                    }
-                )
-                .disabled(appState.library.isEmpty)
+                infoRow
             }
             .padding(.horizontal, metrics.outerInset)
             .padding(.vertical, metrics.expandedBodyInset)
             .background(Color.surface1)
         }
         .onReceive(NotificationCenter.default.publisher(for: .framerExportSelected)) { _ in
-            promptAndExport(appState.library.filter { appState.selectedItems.contains($0.id) })
+            directExport(selectedPhotos)
         }
         .onReceive(NotificationCenter.default.publisher(for: .framerExportAll)) { _ in
-            promptAndExport(appState.library)
+            directExport(appState.library)
         }
         .sheet(isPresented: $showingExportSheet) {
             exportSheet
         }
+    }
+
+    // MARK: - Summary / completion row
+
+    private var selectedPhotos: [PhotoItem] {
+        appState.library.filter { appState.selectedItems.contains($0.id) }
+    }
+
+    /// Most recent finished job to confirm, until it times out or is dismissed.
+    private var completedJob: ExportJob? {
+        guard !appState.exportQueue.contains(where: { $0.status == .running || $0.status == .queued }) else { return nil }
+        guard let job = appState.exportQueue.last, job.status == .done,
+              !dismissedCompletionIDs.contains(job.id) else { return nil }
+        return job
+    }
+
+    private var summaryText: String {
+        let sample = appState.selectedPhoto ?? appState.library.first
+        return ExportSummary.text(
+            config: appState.currentConfig,
+            suffix: AppState.exportSuffix(presetName: appState.activePresetName),
+            sourceName: sample?.url.lastPathComponent
+        )
+    }
+
+    private var summarySample: (config: ProcessingConfig, suffix: String, sourceName: String?) {
+        let sample = appState.selectedPhoto ?? appState.library.first
+        return (
+            appState.currentConfig,
+            AppState.exportSuffix(presetName: appState.activePresetName),
+            sample?.url.lastPathComponent
+        )
+    }
+
+    /// Settings on one line, the first file name below it, so a long name
+    /// truncates on its own line instead of hiding the format and metadata.
+    private var summaryView: some View {
+        let sample = summarySample
+        return VStack(alignment: .leading, spacing: 1) {
+            Text(ExportSummary.settingsText(config: sample.config))
+            Text(ExportSummary.sampleFileName(config: sample.config, suffix: sample.suffix, sourceName: sample.sourceName))
+                .truncationMode(.middle)
+        }
+        .font(AppFont.mono(9))
+        .foregroundStyle(Color.text2)
+        .lineLimit(1)
+        .help(ExportSummary.namingHelp)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Export settings")
+        .accessibilityValue(summaryText)
+    }
+
+    private var infoRow: some View {
+        HStack(spacing: metrics.expandedBodyInset) {
+            if let job = completedJob {
+                VStack(alignment: .leading, spacing: 1) {
+                    HStack(spacing: ExportBarLayout.buttonSpacing) {
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.system(size: 10))
+                            .foregroundStyle(Color.success)
+                            .accessibilityHidden(true)
+                        Text("Exported \(job.items.count) \(job.items.count == 1 ? "photo" : "photos")")
+                            .font(AppFont.body(11))
+                            .foregroundStyle(Color.text1)
+                    }
+                    Button("Show in Finder") {
+                        NSWorkspace.shared.open(job.outputDirectory)
+                    }
+                    .buttonStyle(.plain)
+                    .font(AppFont.body(11, weight: .semibold))
+                    .foregroundStyle(Color.accent)
+                    .help("Show \(job.outputDirectory.lastPathComponent) in Finder")
+                }
+                .lineLimit(1)
+                .task(id: job.id) {
+                    AccessibilityNotification.Announcement(
+                        "Exported \(job.items.count) \(job.items.count == 1 ? "photo" : "photos")"
+                    ).post()
+                    try? await Task.sleep(for: .seconds(ExportBarLayout.completionMessageSeconds))
+                    dismissedCompletionIDs.insert(job.id)
+                }
+            } else {
+                summaryView
+            }
+            Spacer(minLength: 0)
+            if !appState.exportQueue.isEmpty {
+                queueButton
+            }
+            if !appState.presets.isEmpty {
+                presetsMenu
+            }
+        }
+    }
+
+    private var queueButton: some View {
+        Button {
+            showingQueuePopover.toggle()
+        } label: {
+            queueIndicator
+                .padding(.horizontal, metrics.expandedBodyInset)
+                .padding(.vertical, ExportBarLayout.queueIndicatorVerticalPadding)
+                .background(SidebarStateStyle.hover.backgroundColor, in: RoundedRectangle(cornerRadius: CornerRadius.md))
+                .overlay {
+                    RoundedRectangle(cornerRadius: CornerRadius.md)
+                        .stroke(SidebarStateStyle.hover.borderColor, lineWidth: 1)
+                }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Show export queue")
+        .accessibilityValue(queueAccessibilityValue)
+        .help("Show export progress and finished jobs")
+        .popover(isPresented: $showingQueuePopover) {
+            ExportQueuePopover()
+        }
+    }
+
+    private var presetsMenu: some View {
+        Menu {
+            Button("Selected Photos…") { promptPresetExport(selectedPhotos) }
+                .disabled(appState.selectedItems.isEmpty)
+            Button("All Photos…") { promptPresetExport(appState.library) }
+                .disabled(appState.library.isEmpty)
+        } label: {
+            Text("With Presets…")
+                .font(AppFont.body(10))
+                .foregroundStyle(Color.text2)
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .foregroundStyle(Color.text2)
+        .disabled(appState.library.isEmpty)
+        .accessibilityLabel("Export with Presets")
+        .help("Export with Presets…: export several versions in one go, one per preset")
     }
 
     @ViewBuilder
@@ -201,9 +347,11 @@ struct ExportBar: View {
                         .background(countBackground, in: Capsule())
                 }
             }
+            .lineLimit(1)
             .foregroundStyle(stateStyle.foregroundColor)
-            .padding(.horizontal, metrics.outerInset)
+            .padding(.horizontal, metrics.expandedBodyInset)
             .padding(.vertical, ExportBarLayout.buttonVerticalPadding)
+            .frame(maxWidth: .infinity)
             .background(stateStyle.backgroundColor, in: RoundedRectangle(cornerRadius: CornerRadius.md))
             .overlay {
                 RoundedRectangle(cornerRadius: CornerRadius.md)
@@ -219,17 +367,16 @@ struct ExportBar: View {
 
     // MARK: - Export Logic
 
-    private func promptAndExport(_ items: [PhotoItem]) {
-        guard !items.isEmpty else { return }
-        if appState.presets.isEmpty {
-            directExport(items)
-        } else {
-            pendingExportItems = items
-            showingExportSheet = true
-        }
+    /// Secondary path: pick several presets and export one version of each.
+    private func promptPresetExport(_ items: [PhotoItem]) {
+        guard !items.isEmpty, !appState.presets.isEmpty else { return }
+        pendingExportItems = items
+        showingExportSheet = true
     }
 
+    /// Primary path: straight to the folder picker, using the current settings.
     private func directExport(_ items: [PhotoItem]) {
+        guard !items.isEmpty else { return }
         let panel = NSOpenPanel()
         panel.canChooseFiles = false
         panel.canChooseDirectories = true
@@ -278,7 +425,7 @@ struct ExportBar: View {
     private var exportSheet: some View {
         VStack(spacing: 0) {
             VStack(spacing: 12) {
-                Text("Export \(pendingExportItems.count) photo\(pendingExportItems.count == 1 ? "" : "s")")
+                Text("Export \(pendingExportItems.count) photo\(pendingExportItems.count == 1 ? "" : "s") with Presets")
                     .font(AppFont.body(14, weight: .semibold))
                     .foregroundStyle(Color.text0)
 
@@ -293,6 +440,11 @@ struct ExportBar: View {
                                 .font(AppFont.body(11))
                                 .foregroundStyle(Color.text2)
                         }
+                        Spacer(minLength: 0)
+                        versionDetail(
+                            config: appState.currentConfig,
+                            suffix: AppState.exportSuffix(presetName: appState.activePresetName)
+                        )
                     }
                 }
 
@@ -305,8 +457,15 @@ struct ExportBar: View {
 
                         ForEach(appState.presets) { preset in
                             Toggle(isOn: presetToggleBinding(preset.id)) {
-                                Text(preset.name)
-                                    .font(AppFont.body(12))
+                                HStack(spacing: 6) {
+                                    Text(preset.name)
+                                        .font(AppFont.body(12))
+                                    Spacer(minLength: 0)
+                                    versionDetail(
+                                        config: preset.config,
+                                        suffix: AppState.exportSuffix(presetName: preset.name)
+                                    )
+                                }
                             }
                         }
                     }
@@ -327,7 +486,7 @@ struct ExportBar: View {
                 Spacer()
 
                 let totalExports = (includeCurrentSettings ? 1 : 0) + selectedPresetIDs.count
-                Button("Export\(totalExports > 1 ? " (\(totalExports) presets)" : "")") {
+                Button(totalExports > 1 ? "Export \(totalExports) Versions" : "Export") {
                     performExport()
                 }
                 .keyboardShortcut(.defaultAction)
@@ -336,6 +495,15 @@ struct ExportBar: View {
             .padding(20)
         }
         .frame(width: 340)
+    }
+
+    /// "PNG · _film_fade" — the format and file-name suffix of one version.
+    private func versionDetail(config: ProcessingConfig, suffix: String) -> some View {
+        Text("\(ExportSummary.formatText(config.outputFormat)) · _\(suffix)")
+            .font(AppFont.mono(9))
+            .foregroundStyle(Color.text3)
+            .lineLimit(1)
+            .truncationMode(.middle)
     }
 
     private func presetToggleBinding(_ id: UUID) -> Binding<Bool> {
