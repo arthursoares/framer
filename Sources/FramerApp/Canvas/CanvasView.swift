@@ -492,14 +492,24 @@ struct CanvasView: View {
         // Guard against duplicate registration if onAppear fires multiple times
         if scrollMonitor != nil { return }
         scrollMonitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { event in
-            guard isHoveringViewport else { return event }
-            let delta = event.scrollingDeltaY
-            guard abs(delta) > 0.5 else { return event }
-            let factor: CGFloat = delta > 0 ? 1.05 : 0.95
-            withAnimation(.easeOut(duration: 0.1)) {
+            guard isHoveringViewport, displayedImage != nil else { return event }
+            // Two-finger scroll pans a zoomed image; ⌘-scroll zooms (pinch is
+            // the MagnifyGesture). At fit a plain scroll is left alone.
+            switch CanvasScrollPolicy.action(
+                modifiers: event.modifierFlags,
+                deltaX: event.scrollingDeltaX,
+                deltaY: event.scrollingDeltaY,
+                isAtFit: zoomState.isAtFit
+            ) {
+            case .zoom(let factor):
                 zoomState.zoom(by: factor, anchor: mouseLocationInViewport, viewSize: viewportSize)
+                return nil
+            case .pan(let delta):
+                zoomState.pan(by: delta, imageSize: fittedImageSize(), viewSize: viewportSize)
+                return nil
+            case .ignore:
+                return event
             }
-            return event // pass through so other UI can still scroll
         }
     }
 
