@@ -74,13 +74,13 @@ struct CanvasView: View {
         .modifier(ZoomCommandReceivers(
             zoomIn: zoomIn, zoomOut: zoomOut, fit: zoomToFit, actualSize: zoomToActualSize
         ))
-        .alert("Remove All Photos?", isPresented: $showDeleteAllConfirm) {
+        .alert("Remove All Photos from Framer?", isPresented: $showDeleteAllConfirm) {
             Button("Cancel", role: .cancel) { }
             Button("Remove All", role: .destructive) {
                 withAnimation { appState.removeAllPhotos() }
             }
         } message: {
-            Text("This removes all \(appState.library.count) photos from Framer. Your original files won't be deleted.")
+            Text("This removes all \(appState.library.count) photos from Framer. Your original files won't be deleted, and you can undo this.")
         }
     }
 

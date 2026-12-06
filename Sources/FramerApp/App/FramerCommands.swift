@@ -34,19 +34,20 @@ struct FramerCommands: Commands {
             }
             .disabled(appState.library.isEmpty)
 
-            // Backspace (⌫) for "Delete Selected" is handled by
+            // Backspace (⌫) for "Remove from Framer" is handled by
             // FilmstripKeyboardMonitor, not as a menu key equivalent — a
             // plain-⌫ menu shortcut is global and would steal Backspace from
             // text fields. This item is the mouse / discoverability route.
-            Button("Delete Selected") {
+            Button("Remove from Framer") {
                 NotificationCenter.default.post(name: .framerDeleteSelected, object: nil)
             }
             .disabled(appState.selectedItems.isEmpty)
 
-            Button("Delete All") {
+            Button("Remove All from Framer…") {
                 NotificationCenter.default.post(name: .framerDeleteAll, object: nil)
             }
             .keyboardShortcut(.delete, modifiers: .command)
+            .disabled(appState.library.isEmpty)
         }
 
         // Zoom and Before/After used to exist only as canvas-focus key handlers,
@@ -103,15 +104,17 @@ struct FramerCommands: Commands {
         }
 
         CommandMenu("Image") {
-            Button("Rotate Clockwise") {
+            Button("Rotate Right") {
                 NotificationCenter.default.post(name: .framerRotateCW, object: nil)
             }
             .keyboardShortcut("r", modifiers: .command)
+            .disabled(appState.selectedItems.isEmpty)
 
-            Button("Rotate Counter-Clockwise") {
+            Button("Rotate Left") {
                 NotificationCenter.default.post(name: .framerRotateCCW, object: nil)
             }
             .keyboardShortcut("r", modifiers: [.command, .shift])
+            .disabled(appState.selectedItems.isEmpty)
         }
 
     }
