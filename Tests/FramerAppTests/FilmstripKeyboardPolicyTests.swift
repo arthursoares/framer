@@ -94,6 +94,47 @@ final class FilmstripKeyboardPolicyTests: XCTestCase {
         XCTAssertFalse(FilmstripKeyboardPolicy.isTextInput(nil))
     }
 
+    func test_focusedControlThatUsesArrowsKeepsThem() {
+        var context = active
+        context.firstResponderConsumesArrows = true
+        XCTAssertNil(action(123, modifiers: [.function, .numericPad], context: context))
+        XCTAssertNil(action(124, modifiers: [.function, .numericPad], context: context))
+        XCTAssertEqual(action(51, context: context), .deleteSelected, "⌫ is unaffected by arrow consumers")
+        XCTAssertEqual(action(117, context: context), .deleteSelected)
+    }
+
+    func test_focusedTableKeepsDeleteKeys() {
+        var context = active
+        context.firstResponderConsumesDelete = true
+        XCTAssertNil(action(51, context: context))
+        XCTAssertNil(action(117, context: context))
+        XCTAssertEqual(action(123, context: context), .previousPhoto, "delete consumers don't claim arrows by themselves")
+        XCTAssertEqual(action(124, context: context), .nextPhoto)
+    }
+
+    func test_arrowConsumerClassifier() {
+        XCTAssertTrue(FilmstripKeyboardPolicy.consumesArrowKeys(NSSlider()))
+        XCTAssertTrue(FilmstripKeyboardPolicy.consumesArrowKeys(NSStepper()))
+        XCTAssertTrue(FilmstripKeyboardPolicy.consumesArrowKeys(NSTableView()))
+        XCTAssertTrue(FilmstripKeyboardPolicy.consumesArrowKeys(NSOutlineView()))
+        XCTAssertTrue(FilmstripKeyboardPolicy.consumesArrowKeys(NSSegmentedControl()))
+        XCTAssertTrue(FilmstripKeyboardPolicy.consumesArrowKeys(NSPopUpButton()))
+        XCTAssertTrue(FilmstripKeyboardPolicy.consumesArrowKeys(NSCollectionView()))
+        XCTAssertFalse(FilmstripKeyboardPolicy.consumesArrowKeys(NSButton()), "plain buttons ignore arrows")
+        XCTAssertFalse(FilmstripKeyboardPolicy.consumesArrowKeys(NSView()))
+        XCTAssertFalse(FilmstripKeyboardPolicy.consumesArrowKeys(NSScrollView()))
+        XCTAssertFalse(FilmstripKeyboardPolicy.consumesArrowKeys(nil))
+    }
+
+    func test_deleteConsumerClassifier() {
+        XCTAssertTrue(FilmstripKeyboardPolicy.consumesDeleteKeys(NSTableView()))
+        XCTAssertTrue(FilmstripKeyboardPolicy.consumesDeleteKeys(NSOutlineView()))
+        XCTAssertFalse(FilmstripKeyboardPolicy.consumesDeleteKeys(NSSlider()))
+        XCTAssertFalse(FilmstripKeyboardPolicy.consumesDeleteKeys(NSPopUpButton()))
+        XCTAssertFalse(FilmstripKeyboardPolicy.consumesDeleteKeys(NSCollectionView()))
+        XCTAssertFalse(FilmstripKeyboardPolicy.consumesDeleteKeys(nil))
+    }
+
     // MARK: - Selection after delete (what repeated ⌫ relies on)
 
     private func makeState(count: Int) -> (AppState, [PhotoItem]) {

@@ -23,6 +23,13 @@ enum FilmstripKeyboardPolicy {
         var isTextInputActive: Bool
         var hasPhotos: Bool
         var hasSelection: Bool
+        /// The first responder natively uses ←/→ (slider, stepper, table,
+        /// segmented control, pop-up button, collection view), so the arrows
+        /// belong to it. See `consumesArrowKeys(_:)`.
+        var firstResponderConsumesArrows: Bool = false
+        /// The first responder natively uses ⌫/⌦ (table / outline view row
+        /// removal). See `consumesDeleteKeys(_:)`.
+        var firstResponderConsumesDelete: Bool = false
     }
 
     static let deleteKeyCode: UInt16 = 51
@@ -49,12 +56,14 @@ enum FilmstripKeyboardPolicy {
         switch keyCode {
         case deleteKeyCode, forwardDeleteKeyCode:
             // A held key must not chew through the whole library.
-            guard !isRepeat, context.hasSelection else { return nil }
+            guard !isRepeat, context.hasSelection, !context.firstResponderConsumesDelete else { return nil }
             return .deleteSelected
         case leftArrowKeyCode:
-            return context.hasPhotos ? .previousPhoto : nil
+            guard context.hasPhotos, !context.firstResponderConsumesArrows else { return nil }
+            return .previousPhoto
         case rightArrowKeyCode:
-            return context.hasPhotos ? .nextPhoto : nil
+            guard context.hasPhotos, !context.firstResponderConsumesArrows else { return nil }
+            return .nextPhoto
         default:
             return nil
         }
@@ -64,5 +73,27 @@ enum FilmstripKeyboardPolicy {
     /// arrows belong to the caret rather than to the filmstrip.
     static func isTextInput(_ responder: NSResponder?) -> Bool {
         responder is NSText || responder is NSTextField || responder is NSComboBox
+    }
+
+    /// True when `responder` is an AppKit control that natively uses ←/→
+    /// once it has keyboard focus, so the arrows must reach it instead of
+    /// stepping the filmstrip.
+    ///
+    /// Normal mouse-driven use (no Full Keyboard Access) never makes these
+    /// controls first responder, so the filmstrip shortcuts still work after
+    /// clicking a slider or picker; this only matters when the user has
+    /// deliberately tabbed into one.
+    static func consumesArrowKeys(_ responder: NSResponder?) -> Bool {
+        responder is NSSlider
+            || responder is NSStepper
+            || responder is NSTableView  // includes NSOutlineView
+            || responder is NSSegmentedControl
+            || responder is NSPopUpButton
+            || responder is NSCollectionView
+    }
+
+    /// True when `responder` natively uses ⌫/⌦ to remove its own rows.
+    static func consumesDeleteKeys(_ responder: NSResponder?) -> Bool {
+        responder is NSTableView  // includes NSOutlineView
     }
 }

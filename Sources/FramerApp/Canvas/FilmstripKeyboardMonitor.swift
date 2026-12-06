@@ -77,7 +77,9 @@ final class FilmstripKeyboardAnchorView: NSView {
             isEditorWindowActive: window.isKeyWindow && window.attachedSheet == nil,
             isTextInputActive: FilmstripKeyboardPolicy.isTextInput(window.firstResponder),
             hasPhotos: !appState.library.isEmpty,
-            hasSelection: !appState.selectedItems.isEmpty
+            hasSelection: !appState.selectedItems.isEmpty,
+            firstResponderConsumesArrows: FilmstripKeyboardPolicy.consumesArrowKeys(window.firstResponder),
+            firstResponderConsumesDelete: FilmstripKeyboardPolicy.consumesDeleteKeys(window.firstResponder)
         )
         guard let action = FilmstripKeyboardPolicy.action(
             keyCode: event.keyCode,
