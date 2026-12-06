@@ -90,6 +90,7 @@ struct SidebarPaletteEditor: View {
                 .buttonStyle(.plain)
                 .disabled(colors.count <= minColors)
                 .accessibilityLabel("Remove colour")
+                .help("Remove colour")
             }
         }
     }
