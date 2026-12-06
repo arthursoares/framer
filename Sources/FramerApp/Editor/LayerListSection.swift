@@ -8,55 +8,86 @@ struct LayerListSection: View {
     @Binding var layers: [CompositionLayer]
     @State private var draggingLayerID: UUID?
     @State private var dropTargetIndex: Int?
+    /// The layer most recently added or duplicated. Its row is created
+    /// expanded (`startsExpanded`) and the list scrolls to it.
+    @State private var newlyAddedLayerID: UUID?
 
     var body: some View {
         SidebarSection("LAYERS (\(layers.count))", metrics: SidebarMetrics(expandedBodyInset: 0)) {
-            VStack(alignment: .leading, spacing: Spacing.xs) {
-                ForEach(Array(layers.enumerated()), id: \.element.id) { index, layer in
-                    LayerPanelRow(
-                        layer: binding(for: layer),
-                        isDragging: draggingLayerID == layer.id,
-                        isDropTarget: dropTargetIndex == index,
-                        onDelete: { removeLayer(at: index) },
-                        onMoveUp: index > 0 ? { moveLayer(from: index, to: index - 1) } : nil,
-                        onMoveDown: index < layers.count - 1 ? { moveLayer(from: index, to: index + 1) } : nil,
-                        onDragStart: { draggingLayerID = layer.id }
-                    )
-                    // Drop indicator is an overlay rather than a view inserted
-                    // into the layout flow: inserting it used to push the row
-                    // down on hover, sliding it out from under the cursor and
-                    // flipping `isTargeted` off — a flicker loop that made drops
-                    // hard to land. An overlay never reflows the list.
-                    .overlay(alignment: .top) {
-                        if dropTargetIndex == index {
-                            dropIndicator
-                                .offset(y: -Spacing.xs)
+            ScrollViewReader { proxy in
+                layerStack
+                    .onChange(of: newlyAddedLayerID) { _, id in
+                        guard let id else { return }
+                        // Let the new (expanded) row lay out before scrolling to it.
+                        Task { @MainActor in
+                            try? await Task.sleep(for: .milliseconds(80))
+                            proxy.scrollTo(id, anchor: .top)
                         }
                     }
-                    .dropDestination(for: String.self) { items, _ in
-                        dropTargetIndex = nil
-                        draggingLayerID = nil
-                        guard let droppedIDString = items.first,
-                              let droppedID = UUID(uuidString: droppedIDString),
-                              let fromIndex = layers.firstIndex(where: { $0.id == droppedID }),
-                              fromIndex != index else { return false }
+            }
+        }
+    }
 
-                        let toOffset = index > fromIndex ? index + 1 : index
+    private var layerStack: some View {
+        VStack(alignment: .leading, spacing: Spacing.xs) {
+            if layers.count > 1 {
+                // Render order is the array order: FrameProcessor
+                // .applyConfiguredLayers iterates `layers` first to last,
+                // each layer consuming the previous layer's output.
+                Text("Applied top → bottom")
+                    .font(AppFont.controlLabel)
+                    .foregroundStyle(Color.text3)
+                    .padding(.horizontal, Spacing.xs * 2)
+                    .accessibilityLabel("Layers are applied from top to bottom")
+            }
 
-                        withAnimation(.easeInOut(duration: 0.2)) {
-                            layers.move(fromOffsets: IndexSet(integer: fromIndex), toOffset: toOffset)
-                        }
-                        return true
-                    } isTargeted: { targeted in
-                        withAnimation(.easeInOut(duration: 0.15)) {
-                            dropTargetIndex = targeted ? index : (dropTargetIndex == index ? nil : dropTargetIndex)
-                        }
+            ForEach(Array(layers.enumerated()), id: \.element.id) { index, layer in
+                LayerPanelRow(
+                    layer: binding(for: layer),
+                    isDragging: draggingLayerID == layer.id,
+                    isDropTarget: dropTargetIndex == index,
+                    startsExpanded: layer.id == newlyAddedLayerID,
+                    onDelete: { removeLayer(at: index) },
+                    onMoveUp: index > 0 ? { moveLayer(from: index, to: index - 1) } : nil,
+                    onMoveDown: index < layers.count - 1 ? { moveLayer(from: index, to: index + 1) } : nil,
+                    onDragStart: { draggingLayerID = layer.id },
+                    onDuplicate: { duplicateLayer(id: layer.id) }
+                )
+                .id(layer.id)
+                // Drop indicator is an overlay rather than a view inserted
+                // into the layout flow: inserting it used to push the row
+                // down on hover, sliding it out from under the cursor and
+                // flipping `isTargeted` off — a flicker loop that made drops
+                // hard to land. An overlay never reflows the list.
+                .overlay(alignment: .top) {
+                    if dropTargetIndex == index {
+                        dropIndicator
+                            .offset(y: -Spacing.xs)
                     }
                 }
+                .dropDestination(for: String.self) { items, _ in
+                    dropTargetIndex = nil
+                    draggingLayerID = nil
+                    guard let droppedIDString = items.first,
+                          let droppedID = UUID(uuidString: droppedIDString),
+                          let fromIndex = layers.firstIndex(where: { $0.id == droppedID }),
+                          fromIndex != index else { return false }
 
-                addLayerMenu
-                    .padding(.top, Spacing.xs)
+                    let toOffset = index > fromIndex ? index + 1 : index
+
+                    withAnimation(.easeInOut(duration: 0.2)) {
+                        layers.move(fromOffsets: IndexSet(integer: fromIndex), toOffset: toOffset)
+                    }
+                    return true
+                } isTargeted: { targeted in
+                    withAnimation(.easeInOut(duration: 0.15)) {
+                        dropTargetIndex = targeted ? index : (dropTargetIndex == index ? nil : dropTargetIndex)
+                    }
+                }
             }
+
+            addLayerMenu
+                .padding(.top, Spacing.xs)
         }
     }
 
@@ -110,9 +141,21 @@ struct LayerListSection: View {
         }
     }
 
+    /// Appends at the end of the stack (the last layer to be applied), then
+    /// expands and scrolls to the new row so the user lands on its controls.
     private func addLayer(_ layer: CompositionLayer) {
+        newlyAddedLayerID = layer.id
         withAnimation(.easeInOut(duration: 0.2)) {
             layers.append(layer)
+        }
+    }
+
+    private func duplicateLayer(id: UUID) {
+        var updated = layers
+        guard let copyID = updated.duplicateLayer(id: id) else { return }
+        newlyAddedLayerID = copyID
+        withAnimation(.easeInOut(duration: 0.2)) {
+            layers = updated
         }
     }
 
