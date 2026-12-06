@@ -110,16 +110,16 @@ struct CanvasView: View {
         guard press.modifiers.contains(.command) else { return .ignored }
         switch press.characters {
         case "+", "=":
-            withAnimation(.easeOut(duration: 0.15)) { zoomState.zoomIn() }
+            Motion.withAnimation(.easeOut(duration: 0.15)) { zoomState.zoomIn() }
             return .handled
         case "-":
-            withAnimation(.easeOut(duration: 0.15)) { zoomState.zoomOut() }
+            Motion.withAnimation(.easeOut(duration: 0.15)) { zoomState.zoomOut() }
             return .handled
         case "0":
-            withAnimation(.easeInOut(duration: 0.25)) { zoomState.fitToWindow() }
+            Motion.withAnimation(.easeInOut(duration: 0.25)) { zoomState.fitToWindow() }
             return .handled
         case "1":
-            withAnimation(.easeInOut(duration: 0.25)) { zoomState.actualPixels() }
+            Motion.withAnimation(.easeInOut(duration: 0.25)) { zoomState.actualPixels() }
             return .handled
         default:
             return .ignored
@@ -393,7 +393,7 @@ struct CanvasView: View {
                 .gesture(panGesture(viewSize: size))
                 .gesture(magnifyGesture(viewSize: size))
                 .onTapGesture(count: 2) {
-                    withAnimation(.easeInOut(duration: 0.25)) {
+                    Motion.withAnimation(.easeInOut(duration: 0.25)) {
                         zoomState.toggleFitActual()
                     }
                 }
@@ -437,12 +437,12 @@ struct CanvasView: View {
                     ZoomIndicator(
                         zoomState: zoomState,
                         onFit: {
-                            withAnimation(.easeInOut(duration: 0.25)) {
+                            Motion.withAnimation(.easeInOut(duration: 0.25)) {
                                 zoomState.fitToWindow()
                             }
                         },
                         onToggle: {
-                            withAnimation(.easeInOut(duration: 0.25)) {
+                            Motion.withAnimation(.easeInOut(duration: 0.25)) {
                                 zoomState.toggleFitActual()
                             }
                         }
@@ -515,7 +515,7 @@ struct CanvasView: View {
             let delta = event.scrollingDeltaY
             guard abs(delta) > 0.5 else { return event }
             let factor: CGFloat = delta > 0 ? 1.05 : 0.95
-            withAnimation(.easeOut(duration: 0.1)) {
+            Motion.withAnimation(.easeOut(duration: 0.1)) {
                 zoomState.zoom(by: factor, anchor: mouseLocationInViewport, viewSize: viewportSize)
             }
             return event // pass through so other UI can still scroll
