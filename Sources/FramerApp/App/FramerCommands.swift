@@ -49,6 +49,47 @@ struct FramerCommands: Commands {
             .keyboardShortcut(.delete, modifiers: .command)
         }
 
+        // Zoom and Before/After used to exist only as canvas-focus key handlers,
+        // so they were invisible in the menus and stopped working once focus
+        // moved to the inspector. As menu commands the ⌘-shortcuts are global
+        // and discoverable. (Space has no menu shortcut: a bare-key equivalent
+        // is global and would steal the key from text fields; it is handled by
+        // FilmstripKeyboardMonitor, which respects text input.)
+        CommandGroup(after: .toolbar) {
+            Button("Zoom In") {
+                NotificationCenter.default.post(name: .framerZoomIn, object: nil)
+            }
+            .keyboardShortcut("+", modifiers: .command)
+            .disabled(appState.selectedPhoto == nil)
+
+            Button("Zoom Out") {
+                NotificationCenter.default.post(name: .framerZoomOut, object: nil)
+            }
+            .keyboardShortcut("-", modifiers: .command)
+            .disabled(appState.selectedPhoto == nil)
+
+            Button("Fit to Window") {
+                NotificationCenter.default.post(name: .framerZoomToFit, object: nil)
+            }
+            .keyboardShortcut("0", modifiers: .command)
+            .disabled(appState.selectedPhoto == nil)
+
+            Button("Actual Size") {
+                NotificationCenter.default.post(name: .framerZoomActualSize, object: nil)
+            }
+            .keyboardShortcut("1", modifiers: .command)
+            .disabled(appState.selectedPhoto == nil)
+
+            Divider()
+
+            Button("Toggle Before / After (Space)") {
+                NotificationCenter.default.post(name: .framerToggleOriginal, object: nil)
+            }
+            .disabled(appState.selectedPhoto == nil)
+
+            Divider()
+        }
+
         CommandMenu("Navigate") {
             Button("Previous Photo") {
                 NotificationCenter.default.post(name: .framerPreviousPhoto, object: nil)
@@ -88,4 +129,8 @@ extension Notification.Name {
     static let framerPreviousPhoto = Notification.Name("framer.previousPhoto")
     static let framerNextPhoto = Notification.Name("framer.nextPhoto")
     static let framerToggleOriginal = Notification.Name("framer.toggleOriginal")
+    static let framerZoomIn = Notification.Name("framer.zoomIn")
+    static let framerZoomOut = Notification.Name("framer.zoomOut")
+    static let framerZoomToFit = Notification.Name("framer.zoomToFit")
+    static let framerZoomActualSize = Notification.Name("framer.zoomActualSize")
 }

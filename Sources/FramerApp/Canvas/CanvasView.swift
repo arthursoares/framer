@@ -7,7 +7,6 @@ struct CanvasView: View {
     @State private var viewModel = PreviewViewModel()
     @Binding var showOriginal: Bool
     @State private var isDropTargeted = false
-    @FocusState private var isFocused: Bool
     @State private var zoomState =  ZoomState()
     @State private var viewportSize: CGSize = .zero
     @State private var scrollMonitor: Any?
@@ -22,7 +21,6 @@ struct CanvasView: View {
             .onAppear {
                 updatePreview()
                 installScrollMonitor()
-                isFocused = true
             }
             .onDisappear { removeScrollMonitor() }
             .onChange(of: appState.selectedItems) { _, _ in
@@ -49,9 +47,6 @@ struct CanvasView: View {
             filmstrip
             exifBar
         }
-        .focusable()
-        .focused($isFocused)
-        .focusEffectDisabled()
         .background { FilmstripKeyboardMonitorView(appState: appState) }
         .onReceive(NotificationCenter.default.publisher(for: .framerOpenPhotos)) { _ in openFilePicker() }
         .onReceive(NotificationCenter.default.publisher(for: .framerSelectAll)) { _ in
@@ -76,7 +71,9 @@ struct CanvasView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: .framerPreviousPhoto)) { _ in navigateFilmstrip(forward: false) }
         .onReceive(NotificationCenter.default.publisher(for: .framerNextPhoto)) { _ in navigateFilmstrip(forward: true) }
-        .onKeyPress(phases: .down, action: handleKeyPress)
+        .modifier(ZoomCommandReceivers(
+            zoomIn: zoomIn, zoomOut: zoomOut, fit: zoomToFit, actualSize: zoomToActualSize
+        ))
         .alert("Remove All Photos?", isPresented: $showDeleteAllConfirm) {
             Button("Cancel", role: .cancel) { }
             Button("Remove All", role: .destructive) {
@@ -87,29 +84,27 @@ struct CanvasView: View {
         }
     }
 
-    private func handleKeyPress(_ press: KeyPress) -> KeyPress.Result {
-        // Space (Before/After), ⌘A, ⌫ / ⌦ (remove selected photos) and ←/→
-        // (step selection) are NOT handled here: they must work regardless of
-        // which view has focus, so they live in FilmstripKeyboardMonitor
-        // (window-scoped NSEvent monitor). ⌘⌫ (Delete All) is a menu command
-        // behind a confirmation.
-        guard press.modifiers.contains(.command) else { return .ignored }
-        switch press.characters {
-        case "+", "=":
-            withAnimation(.easeOut(duration: 0.15)) { zoomState.zoomIn() }
-            return .handled
-        case "-":
-            withAnimation(.easeOut(duration: 0.15)) { zoomState.zoomOut() }
-            return .handled
-        case "0":
-            withAnimation(.easeInOut(duration: 0.25)) { zoomState.fitToWindow() }
-            return .handled
-        case "1":
-            withAnimation(.easeInOut(duration: 0.25)) { zoomState.actualPixels() }
-            return .handled
-        default:
-            return .ignored
-        }
+    // Zoom and Before/After are menu commands (View menu) and Space is handled
+    // by FilmstripKeyboardMonitor, so none of them depend on which view holds
+    // keyboard focus. The canvas no longer needs to be focusable.
+
+    private func zoomIn() {
+        guard displayedImage != nil else { return }
+        withAnimation(.easeOut(duration: 0.15)) { zoomState.zoomIn() }
+    }
+
+    private func zoomOut() {
+        guard displayedImage != nil else { return }
+        withAnimation(.easeOut(duration: 0.15)) { zoomState.zoomOut() }
+    }
+
+    private func zoomToFit() {
+        withAnimation(.easeInOut(duration: 0.25)) { zoomState.fitToWindow() }
+    }
+
+    private func zoomToActualSize() {
+        guard displayedImage != nil else { return }
+        withAnimation(.easeInOut(duration: 0.25)) { zoomState.actualPixels() }
     }
 
     @ViewBuilder
@@ -513,6 +508,25 @@ struct CanvasView: View {
             NSEvent.removeMonitor(monitor)
             scrollMonitor = nil
         }
+    }
+}
+
+// MARK: - View-menu zoom commands
+
+/// Receives the View menu's zoom commands. Separate from `CanvasView.content`
+/// to keep that already-long modifier chain type-checkable.
+private struct ZoomCommandReceivers: ViewModifier {
+    let zoomIn: () -> Void
+    let zoomOut: () -> Void
+    let fit: () -> Void
+    let actualSize: () -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .onReceive(NotificationCenter.default.publisher(for: .framerZoomIn)) { _ in zoomIn() }
+            .onReceive(NotificationCenter.default.publisher(for: .framerZoomOut)) { _ in zoomOut() }
+            .onReceive(NotificationCenter.default.publisher(for: .framerZoomToFit)) { _ in fit() }
+            .onReceive(NotificationCenter.default.publisher(for: .framerZoomActualSize)) { _ in actualSize() }
     }
 }
 
