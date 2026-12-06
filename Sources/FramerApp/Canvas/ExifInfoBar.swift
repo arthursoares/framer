@@ -50,11 +50,15 @@ struct ExifInfoBar: View {
 
             if let size = outputSize {
                 VStack(alignment: .trailing, spacing: 2) {
-                    Text("OUTPUT")
+                    // This is the downscaled preview render, not the exported
+                    // file, so it must not be labelled as the output size.
+                    Text("PREVIEW")
                         .font(AppFont.sectionHeader)
                         .tracking(1.5)
                         .foregroundStyle(Color.text3)
-                    Text("\(Int(size.width))×\(Int(size.height))")
+                    // Verbatim: a LocalizedStringKey interpolation would insert
+                    // the locale's thousands separator ("1.872×1.360").
+                    Text(verbatim: "\(Int(size.width))×\(Int(size.height))")
                         .font(AppFont.mono(11))
                         .foregroundStyle(Color.text1)
                 }

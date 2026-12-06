@@ -143,7 +143,7 @@ struct PreviewArea: View {
                             }
                         )
                     } else if let size = viewModel.outputSize {
-                        Text("\(Int(size.width))×\(Int(size.height))")
+                        Text(verbatim: "\(Int(size.width))×\(Int(size.height))")
                             .font(AppFont.mono(10))
                             .foregroundStyle(Color.text3)
                     }
