@@ -74,7 +74,7 @@ struct FilmstripView: View {
                 .onChange(of: appState.selectedItems) { _, newValue in
                     guard !newValue.isEmpty else { return }
                     if let first = appState.selectedPhoto?.id {
-                        withAnimation {
+                        Motion.withAnimation {
                             proxy.scrollTo(first, anchor: .center)
                         }
                     }

@@ -116,7 +116,7 @@ struct LayerPanelRow: View {
                 .buttonStyle(.plain)
                 .onHover { isHoveringDelete = $0 }
                 .opacity(isHovering ? 1 : 0.4)
-                .animation(LayerPanelRowLayout.hoverAnimation, value: isHovering)
+                .motion(LayerPanelRowLayout.hoverAnimation, value: isHovering)
                 .accessibilityLabel("Delete layer")
             }
             .padding(.horizontal, LayerPanelRowLayout.headerHorizontalPadding)
@@ -226,7 +226,7 @@ struct LayerPanelRow: View {
     }
 
     private func toggleExpanded() {
-        withAnimation(LayerPanelRowLayout.expandAnimation) {
+        Motion.withAnimation(LayerPanelRowLayout.expandAnimation) {
             isExpanded.toggle()
         }
     }
