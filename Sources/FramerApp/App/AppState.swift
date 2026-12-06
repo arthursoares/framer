@@ -22,6 +22,13 @@ final class AppState {
         guard activePresetName != nil, let applied = appliedPresetConfig else { return false }
         return currentConfig != applied
     }
+
+    /// Discards manual edits and restores the settings of the active preset as
+    /// it was applied. No-op unless a preset is active.
+    func revertToAppliedPreset() {
+        guard activePresetName != nil, let applied = appliedPresetConfig else { return }
+        currentConfig = applied
+    }
     var presets: [Preset] = []
     let presetStore: PresetStore
     var presetOperationAlert: PresetOperationAlert?
