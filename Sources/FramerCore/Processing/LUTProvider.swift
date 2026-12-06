@@ -267,8 +267,34 @@ public enum LUTProvider {
         invalidateCache()
     }
 
+    private static let userDirectoryOverrideLock = NSLock()
+    private static var _userDirectoryOverride: URL?
+
+    /// Test hook: when set, `userLUTDirectory()` (and therefore listing,
+    /// import, rename, delete and the `.lut-metadata.json` sidecar) resolves
+    /// to this directory instead of Application Support. `internal`, so only
+    /// reachable from tests via `@testable import`; production never sets it.
+    static var userDirectoryOverride: URL? {
+        get {
+            userDirectoryOverrideLock.lock()
+            defer { userDirectoryOverrideLock.unlock() }
+            return _userDirectoryOverride
+        }
+        set {
+            userDirectoryOverrideLock.lock()
+            _userDirectoryOverride = newValue
+            userDirectoryOverrideLock.unlock()
+        }
+    }
+
     public static func userLUTDirectory() -> URL? {
         let fileManager = FileManager.default
+        if let override = userDirectoryOverride {
+            if !fileManager.fileExists(atPath: override.path) {
+                try? fileManager.createDirectory(at: override, withIntermediateDirectories: true)
+            }
+            return override
+        }
         if let appSupport = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first {
             let framerDir = appSupport.appendingPathComponent("Framer/luts", isDirectory: true)
             if !fileManager.fileExists(atPath: framerDir.path) {
