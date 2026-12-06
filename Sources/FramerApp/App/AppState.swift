@@ -42,6 +42,17 @@ final class AppState {
     var presetOperationAlert: PresetOperationAlert?
     var exportQueue: [ExportJob] = []
     private var exportTasks: [UUID: Task<Void, Never>] = [:]
+
+    /// True while any export is queued or running (closing the window must
+    /// not quit the app out from under it).
+    var hasActiveExports: Bool {
+        exportQueue.contains { job in
+            switch job.status {
+            case .queued, .running: return true
+            case .done, .cancelled, .failed: return false
+            }
+        }
+    }
     private var reservedExportPaths: Set<String> = []
 
     /// Cached preset-preview thumbnails. A separate `@Observable` instance so
@@ -50,6 +61,18 @@ final class AppState {
     /// AppState properties generally.
     let presetThumbnailCache = PresetThumbnailCache()
 
+    /// The window's undo manager, handed over by `ContentView`. Photo
+    /// removal and rotation register their undo steps here.
+    @ObservationIgnored weak var undoManager: UndoManager?
+
+    /// Which preset was active when a config was in force, for configs a
+    /// preset application moved away from or to. Undo/redo restore only the
+    /// config; this puts the matching preset name back with it.
+    @ObservationIgnored private var presetContexts: [(config: ProcessingConfig, context: PresetContext)] = []
+    private static let presetContextLimit = 24
+
+    /// Set by `applyPreset(_:)`, consumed by the undo hook to name the step.
+    @ObservationIgnored private var pendingConfigUndoName: String?
 
     /// Where Preferences live. Injectable so tests don't read the user's settings.
     private let defaults: UserDefaults
@@ -98,6 +121,53 @@ final class AppState {
             return "A preset named “\(duplicate.name)” already exists."
         }
         return nil
+    }
+
+    // MARK: - Config undo
+
+    struct PresetContext {
+        var name: String?
+        var applied: ProcessingConfig?
+    }
+
+    /// Applies a preset as one undoable step ("Undo Apply Preset").
+    func applyPreset(_ preset: Preset) {
+        if preset.config != currentConfig {
+            rememberPresetContext(for: currentConfig)
+            pendingConfigUndoName = "Apply Preset"
+        }
+        currentConfig = preset.config
+        activePresetName = preset.name
+        appliedPresetConfig = preset.config
+        rememberPresetContext(for: preset.config)
+    }
+
+    /// The undo step name for the config change being reported (nil → generic).
+    /// `applyPreset` only sets it when the config actually changes, so it is
+    /// always consumed by the resulting `onChange`.
+    func takePendingConfigUndoName() -> String? {
+        defer { pendingConfigUndoName = nil }
+        return pendingConfigUndoName
+    }
+
+    /// Undo / redo of a config step: restores the config and, when a preset
+    /// application is involved, the preset name that belonged to it. Undoing
+    /// "Apply Preset" must not leave the old settings labelled with the new
+    /// preset's name.
+    func restoreConfigFromUndo(_ config: ProcessingConfig) {
+        currentConfig = config
+        if let entry = presetContexts.last(where: { $0.config == config }) {
+            activePresetName = entry.context.name
+            appliedPresetConfig = entry.context.applied
+        }
+    }
+
+    private func rememberPresetContext(for config: ProcessingConfig) {
+        presetContexts.removeAll { $0.config == config }
+        presetContexts.append((config, PresetContext(name: activePresetName, applied: appliedPresetConfig)))
+        if presetContexts.count > Self.presetContextLimit {
+            presetContexts.removeFirst(presetContexts.count - Self.presetContextLimit)
+        }
     }
 
     @discardableResult
@@ -251,6 +321,11 @@ final class AppState {
 
     var selectedPhoto: PhotoItem? {
         library.first { selectedItems.contains($0.id) }
+    }
+
+    /// ⌘A / Edit ▸ Select All Photos.
+    func selectAllPhotos() {
+        selectedItems = Set(library.map(\.id))
     }
 
     @discardableResult
@@ -478,7 +553,50 @@ final class AppState {
     func rotateItem(_ id: PhotoItem.ID, clockwise: Bool) {
         guard let idx = library.firstIndex(where: { $0.id == id }) else { return }
         let delta = clockwise ? 90 : -90
-        library[idx].rotation = (library[idx].rotation + delta + 360) % 360
+        setRotation(
+            (library[idx].rotation + delta + 360) % 360,
+            for: id,
+            actionName: clockwise ? "Rotate Right" : "Rotate Left"
+        )
+    }
+
+    /// Sets a photo's rotation and registers the inverse. Running as part of
+    /// an undo, the same call registers the redo.
+    private func setRotation(_ rotation: Int, for id: PhotoItem.ID, actionName: String) {
+        guard let idx = library.firstIndex(where: { $0.id == id }) else { return }
+        let previous = library[idx].rotation
+        library[idx].rotation = rotation
+        undoManager?.registerUndo(withTarget: self) { target in
+            MainActor.assumeIsolated {
+                target.setRotation(previous, for: id, actionName: actionName)
+            }
+        }
+        undoManager?.setActionName(actionName)
+    }
+
+    // MARK: - Library undo
+
+    private struct LibrarySnapshot {
+        var library: [PhotoItem]
+        var selectedItems: Set<PhotoItem.ID>
+    }
+
+    private var librarySnapshot: LibrarySnapshot {
+        LibrarySnapshot(library: library, selectedItems: selectedItems)
+    }
+
+    /// Registers an undo step that puts `snapshot` back (and, when run,
+    /// registers the redo that restores the state it replaced).
+    private func registerLibraryUndo(restoring snapshot: LibrarySnapshot, actionName: String) {
+        undoManager?.registerUndo(withTarget: self) { target in
+            MainActor.assumeIsolated {
+                let current = target.librarySnapshot
+                target.library = snapshot.library
+                target.selectedItems = snapshot.selectedItems
+                target.registerLibraryUndo(restoring: current, actionName: actionName)
+            }
+        }
+        undoManager?.setActionName(actionName)
     }
 
     // MARK: - Photo Removal
@@ -492,6 +610,13 @@ final class AppState {
     /// the empty state.
     func removeItems(_ ids: Set<PhotoItem.ID>) {
         guard !ids.isEmpty else { return }
+        let before = librarySnapshot
+        defer {
+            // Ids that match no photo remove nothing and must not leave an undo step.
+            if library.count != before.library.count {
+                registerLibraryUndo(restoring: before, actionName: "Remove from Framer")
+            }
+        }
         let firstRemovedIndex = library.firstIndex { ids.contains($0.id) }
         let removedFromSelection = !selectedItems.isDisjoint(with: ids)
         library.removeAll { ids.contains($0.id) }
@@ -510,6 +635,8 @@ final class AppState {
     /// Removes all photos from the library and clears the selection. Original
     /// files on disk are left untouched.
     func removeAllPhotos() {
+        guard !library.isEmpty else { return }
+        registerLibraryUndo(restoring: librarySnapshot, actionName: "Remove All from Framer")
         library.removeAll()
         selectedItems.removeAll()
     }

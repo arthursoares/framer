@@ -38,22 +38,22 @@ struct FilmstripThumbnail: View {
                 // is part of a multi-selection; otherwise just this one photo.
                 if appState.selectedItems.count > 1, appState.selectedItems.contains(item.id) {
                     Button(role: .destructive) {
-                        withAnimation { appState.removeSelected() }
+                        Motion.withAnimation { appState.removeSelected() }
                     } label: {
-                        Label("Remove \(appState.selectedItems.count) Photos", systemImage: "trash")
+                        Label("Remove \(appState.selectedItems.count) Photos from Framer", systemImage: "trash")
                     }
                 } else {
                     Button(role: .destructive) {
-                        withAnimation { appState.removeItems([item.id]) }
+                        Motion.withAnimation { appState.removeItems([item.id]) }
                     } label: {
-                        Label("Remove", systemImage: "trash")
+                        Label("Remove from Framer", systemImage: "trash")
                     }
                 }
                 // Routes through the same confirmation alert as ⌘⌫.
                 Button(role: .destructive) {
                     NotificationCenter.default.post(name: .framerDeleteAll, object: nil)
                 } label: {
-                    Label("Remove All", systemImage: "trash")
+                    Label("Remove All from Framer…", systemImage: "trash")
                 }
             }
     }

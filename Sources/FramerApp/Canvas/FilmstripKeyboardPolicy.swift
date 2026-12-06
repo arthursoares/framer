@@ -5,10 +5,15 @@ enum FilmstripKeyAction: Equatable {
     case deleteSelected
     case previousPhoto
     case nextPhoto
+    /// ⌘A while no text field is editing: select every photo in the filmstrip.
+    case selectAllPhotos
+    /// Space: flip between the edited preview and the original.
+    case toggleOriginal
 }
 
-/// Pure decision logic for the editor's filmstrip keyboard shortcuts
-/// (⌫ / ⌦ remove the selected photos, ←/→ step the selection).
+/// Pure decision logic for the editor's window-wide keyboard shortcuts
+/// (⌫ / ⌦ remove the selected photos, ←/→ step the selection, ⌘A selects all
+/// photos, Space toggles Before/After).
 ///
 /// Kept free of windows and views so it can be unit-tested. The AppKit side
 /// (`FilmstripKeyboardMonitor`) gathers the facts into a `Context` and obeys
@@ -30,12 +35,20 @@ enum FilmstripKeyboardPolicy {
         /// The first responder natively uses ⌫/⌦ (table / outline view row
         /// removal). See `consumesDeleteKeys(_:)`.
         var firstResponderConsumesDelete: Bool = false
+        /// The first responder natively uses ⌘A for its own content (table /
+        /// collection view rows). See `consumesSelectAll(_:)`.
+        var firstResponderConsumesSelectAll: Bool = false
+        /// The first responder is an AppKit control that Space activates
+        /// (button, pop-up, segmented control, table row…). See
+        /// `consumesSpace(_:)`.
+        var firstResponderConsumesSpace: Bool = false
     }
 
     static let deleteKeyCode: UInt16 = 51
     static let forwardDeleteKeyCode: UInt16 = 117
     static let leftArrowKeyCode: UInt16 = 123
     static let rightArrowKeyCode: UInt16 = 124
+    static let spaceKeyCode: UInt16 = 49
 
     /// Flags that arrive on plain arrow / forward-delete presses and carry no
     /// user intent, so they must not disqualify the key.
@@ -43,14 +56,28 @@ enum FilmstripKeyboardPolicy {
 
     /// Returns the action to perform, or `nil` when the event must pass
     /// through untouched (so text fields, sheets, menus, ⌘⌫, etc. keep working).
+    ///
+    /// - Parameter charactersIgnoringModifiers: the typed character, used for
+    ///   letter shortcuts so they follow the keyboard layout rather than the
+    ///   physical key position.
     static func action(
         keyCode: UInt16,
         modifiers: NSEvent.ModifierFlags,
         isRepeat: Bool,
+        charactersIgnoringModifiers: String? = nil,
         context: Context
     ) -> FilmstripKeyAction? {
         guard context.isEditorWindowActive, !context.isTextInputActive else { return nil }
         let intent = modifiers.intersection(.deviceIndependentFlagsMask).subtracting(ignoredModifiers)
+
+        // ⌘A is the only modified shortcut; everything else is a bare key.
+        if intent == .command {
+            guard charactersIgnoringModifiers?.lowercased() == "a" else { return nil }
+            // Held ⌘A would re-select forever; a table / collection view in
+            // focus owns its own select-all.
+            guard !isRepeat, context.hasPhotos, !context.firstResponderConsumesSelectAll else { return nil }
+            return .selectAllPhotos
+        }
         guard intent.isEmpty else { return nil }
 
         switch keyCode {
@@ -64,6 +91,12 @@ enum FilmstripKeyboardPolicy {
         case rightArrowKeyCode:
             guard context.hasPhotos, !context.firstResponderConsumesArrows else { return nil }
             return .nextPhoto
+        case spaceKeyCode:
+            // Space belongs to a focused control (Full Keyboard Access lets
+            // users Tab onto buttons, which Space then activates). A held
+            // key must not strobe the preview.
+            guard !isRepeat, context.hasSelection, !context.firstResponderConsumesSpace else { return nil }
+            return .toggleOriginal
         default:
             return nil
         }
@@ -95,5 +128,24 @@ enum FilmstripKeyboardPolicy {
     /// True when `responder` natively uses ⌫/⌦ to remove its own rows.
     static func consumesDeleteKeys(_ responder: NSResponder?) -> Bool {
         responder is NSTableView  // includes NSOutlineView
+    }
+
+    /// True when `responder` natively uses ⌘A to select its own rows.
+    static func consumesSelectAll(_ responder: NSResponder?) -> Bool {
+        responder is NSTableView  // includes NSOutlineView
+            || responder is NSCollectionView
+    }
+
+    /// True when `responder` is an AppKit control that Space activates or
+    /// otherwise uses once it has keyboard focus.
+    ///
+    /// Plain SwiftUI buttons do not appear here: SwiftUI keeps its own focus
+    /// inside the hosting view, so from AppKit they are indistinguishable
+    /// from the canvas. Space on those toggles Before/After, which matches
+    /// the old behaviour of the canvas-focus handler.
+    static func consumesSpace(_ responder: NSResponder?) -> Bool {
+        responder is NSControl  // buttons, pop-ups, segmented controls, sliders…
+            || responder is NSTableView
+            || responder is NSCollectionView
     }
 }

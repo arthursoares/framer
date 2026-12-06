@@ -13,10 +13,12 @@ final class FilmstripKeyboardPolicyTests: XCTestCase {
         _ keyCode: UInt16,
         modifiers: NSEvent.ModifierFlags = [],
         isRepeat: Bool = false,
+        characters: String? = nil,
         context: FilmstripKeyboardPolicy.Context? = nil
     ) -> FilmstripKeyAction? {
         FilmstripKeyboardPolicy.action(
-            keyCode: keyCode, modifiers: modifiers, isRepeat: isRepeat, context: context ?? active
+            keyCode: keyCode, modifiers: modifiers, isRepeat: isRepeat,
+            charactersIgnoringModifiers: characters, context: context ?? active
         )
     }
 
@@ -28,9 +30,9 @@ final class FilmstripKeyboardPolicyTests: XCTestCase {
     }
 
     func test_unrelatedKeysPassThrough() {
-        XCTAssertNil(action(49), "space is not a filmstrip key")
         XCTAssertNil(action(126), "up arrow")
-        XCTAssertNil(action(0), "letter A")
+        XCTAssertNil(action(0), "bare letter A")
+        XCTAssertNil(action(0, characters: "a"), "bare letter A")
     }
 
     func test_functionAndNumericPadFlagsOnArrowsDoNotBlock() {
@@ -82,6 +84,96 @@ final class FilmstripKeyboardPolicyTests: XCTestCase {
         for key: UInt16 in [51, 117, 123, 124] {
             XCTAssertNil(action(key, context: context))
         }
+    }
+
+    // MARK: - Space (Before/After)
+
+    func test_spaceTogglesOriginal() {
+        XCTAssertEqual(action(49), .toggleOriginal)
+    }
+
+    func test_spaceNeedsASelectedPhotoAndIgnoresKeyRepeat() {
+        var context = active
+        context.hasSelection = false
+        XCTAssertNil(action(49, context: context))
+        XCTAssertNil(action(49, isRepeat: true), "holding space must not strobe the preview")
+    }
+
+    func test_spaceStaysWithTextAndFocusedControls() {
+        var text = active
+        text.isTextInputActive = true
+        XCTAssertNil(action(49, context: text), "space types a space in a text field")
+
+        var control = active
+        control.firstResponderConsumesSpace = true
+        XCTAssertNil(action(49, context: control), "space activates a focused button (Full Keyboard Access)")
+
+        var inactive = active
+        inactive.isEditorWindowActive = false
+        XCTAssertNil(action(49, context: inactive), "sheets, alerts and panels keep space")
+    }
+
+    func test_modifiedSpacePassesThrough() {
+        for modifier: NSEvent.ModifierFlags in [.command, .option, .control, .shift] {
+            XCTAssertNil(action(49, modifiers: modifier), "\(modifier)")
+        }
+    }
+
+    func test_spaceConsumerClassifier() {
+        XCTAssertTrue(FilmstripKeyboardPolicy.consumesSpace(NSButton()))
+        XCTAssertTrue(FilmstripKeyboardPolicy.consumesSpace(NSPopUpButton()))
+        XCTAssertTrue(FilmstripKeyboardPolicy.consumesSpace(NSSegmentedControl()))
+        XCTAssertTrue(FilmstripKeyboardPolicy.consumesSpace(NSTableView()))
+        XCTAssertFalse(FilmstripKeyboardPolicy.consumesSpace(NSView()), "the hosting view / canvas")
+        XCTAssertFalse(FilmstripKeyboardPolicy.consumesSpace(NSScrollView()))
+        XCTAssertFalse(FilmstripKeyboardPolicy.consumesSpace(nil))
+    }
+
+    // MARK: - ⌘A (Select All Photos)
+
+    func test_commandASelectsAllPhotos() {
+        XCTAssertEqual(action(0, modifiers: .command, characters: "a"), .selectAllPhotos)
+        XCTAssertEqual(action(12, modifiers: .command, characters: "a"), .selectAllPhotos, "AZERTY: 'a' is on another physical key")
+        XCTAssertEqual(action(0, modifiers: [.command, .capsLock], characters: "A"), .selectAllPhotos)
+    }
+
+    func test_commandAStaysWithTextFieldsSoStandardSelectAllWorks() {
+        var context = active
+        context.isTextInputActive = true
+        XCTAssertNil(action(0, modifiers: .command, characters: "a", context: context))
+    }
+
+    func test_commandAStaysWithTablesAndSheets() {
+        var table = active
+        table.firstResponderConsumesSelectAll = true
+        XCTAssertNil(action(0, modifiers: .command, characters: "a", context: table))
+
+        var inactive = active
+        inactive.isEditorWindowActive = false
+        XCTAssertNil(action(0, modifiers: .command, characters: "a", context: inactive))
+    }
+
+    func test_commandARequiresPhotosAndNoRepeat() {
+        var empty = active
+        empty.hasPhotos = false
+        XCTAssertNil(action(0, modifiers: .command, characters: "a", context: empty))
+        XCTAssertNil(action(0, modifiers: .command, isRepeat: true, characters: "a"))
+    }
+
+    func test_otherCommandChordsAndModifiedAPassThrough() {
+        XCTAssertNil(action(8, modifiers: .command, characters: "c"))
+        XCTAssertNil(action(0, modifiers: [.command, .shift], characters: "a"), "⇧⌘A is not Select All")
+        XCTAssertNil(action(0, modifiers: [.command, .option], characters: "a"))
+        XCTAssertNil(action(0, modifiers: .control, characters: "a"))
+    }
+
+    func test_selectAllConsumerClassifier() {
+        XCTAssertTrue(FilmstripKeyboardPolicy.consumesSelectAll(NSTableView()))
+        XCTAssertTrue(FilmstripKeyboardPolicy.consumesSelectAll(NSOutlineView()))
+        XCTAssertTrue(FilmstripKeyboardPolicy.consumesSelectAll(NSCollectionView()))
+        XCTAssertFalse(FilmstripKeyboardPolicy.consumesSelectAll(NSView()))
+        XCTAssertFalse(FilmstripKeyboardPolicy.consumesSelectAll(NSSlider()))
+        XCTAssertFalse(FilmstripKeyboardPolicy.consumesSelectAll(nil))
     }
 
     func test_textInputDetection() {

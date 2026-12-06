@@ -21,13 +21,16 @@ struct ContentView: View {
         .frame(minWidth: 900, minHeight: 650)
         // Single undo hook for every config edit (sliders, pickers, layer
         // add/move/delete, preset application) — see ConfigUndoCoalescer.
+        .onAppear { appState.undoManager = undoManager }
         .onChange(of: appState.currentConfig) { old, new in
+            appState.undoManager = undoManager
             undoCoalescer.configChanged(
                 from: old,
                 to: new,
                 undoManager: undoManager,
+                actionName: appState.takePendingConfigUndoName(),
                 current: { appState.currentConfig },
-                restore: { appState.currentConfig = $0 }
+                restore: { appState.restoreConfigFromUndo($0) }
             )
         }
     }

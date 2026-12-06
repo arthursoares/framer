@@ -1,8 +1,9 @@
 import SwiftUI
 import AppKit
 
-/// Window-scoped key handling for the filmstrip: ⌫ / ⌦ remove the selected
-/// photos from the library, ←/→ step the selection.
+/// Window-scoped key handling for the editor: ⌫ / ⌦ remove the selected
+/// photos from the library, ←/→ step the selection, ⌘A selects every photo,
+/// Space toggles Before/After.
 ///
 /// Why an `NSEvent` monitor and not `onKeyPress` / menu key equivalents: both
 /// SwiftUI routes depend on which view currently holds focus, and clicking a
@@ -11,6 +12,13 @@ import AppKit
 /// Plain-⌫ / plain-arrow menu key equivalents are global and steal keys from
 /// text fields. The monitor sees every key-down for its window first and the
 /// pure `FilmstripKeyboardPolicy` decides whether to claim it.
+///
+/// ⌘A lives here (not as a menu key equivalent) because Edit already has the
+/// standard Select All, which is only enabled while a text field is editing;
+/// a second ⌘A menu item left two items advertising the same shortcut. Here a
+/// text field in focus makes the policy decline, so the event falls through to
+/// the standard Select All and selects the field's text; otherwise ⌘A selects
+/// every photo.
 struct FilmstripKeyboardMonitorView: NSViewRepresentable {
     let appState: AppState
 
@@ -79,22 +87,31 @@ final class FilmstripKeyboardAnchorView: NSView {
             hasPhotos: !appState.library.isEmpty,
             hasSelection: !appState.selectedItems.isEmpty,
             firstResponderConsumesArrows: FilmstripKeyboardPolicy.consumesArrowKeys(window.firstResponder),
-            firstResponderConsumesDelete: FilmstripKeyboardPolicy.consumesDeleteKeys(window.firstResponder)
+            firstResponderConsumesDelete: FilmstripKeyboardPolicy.consumesDeleteKeys(window.firstResponder),
+            firstResponderConsumesSelectAll: FilmstripKeyboardPolicy.consumesSelectAll(window.firstResponder),
+            firstResponderConsumesSpace: FilmstripKeyboardPolicy.consumesSpace(window.firstResponder)
         )
         guard let action = FilmstripKeyboardPolicy.action(
             keyCode: event.keyCode,
             modifiers: event.modifierFlags,
             isRepeat: event.isARepeat,
+            charactersIgnoringModifiers: event.charactersIgnoringModifiers,
             context: context
         ) else { return event }
 
         switch action {
         case .deleteSelected:
-            withAnimation { appState.removeSelected() }
+            Motion.withAnimation { appState.removeSelected() }
         case .previousPhoto:
             appState.selectAdjacentPhoto(forward: false)
         case .nextPhoto:
             appState.selectAdjacentPhoto(forward: true)
+        case .selectAllPhotos:
+            appState.selectAllPhotos()
+        case .toggleOriginal:
+            // The Before/After state lives in the editor view; every command
+            // reaches it through the same notification the View menu posts.
+            NotificationCenter.default.post(name: .framerToggleOriginal, object: nil)
         }
         return nil
     }

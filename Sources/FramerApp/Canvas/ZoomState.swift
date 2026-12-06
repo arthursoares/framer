@@ -66,6 +66,15 @@ final class ZoomState {
         if isAtFit { offset = .zero }
     }
 
+    /// Pan by `delta` (scroll-wheel / trackpad), keeping the image in view.
+    /// Does nothing at fit, where there is nothing to pan.
+    func pan(by delta: CGSize, imageSize: CGSize, viewSize: CGSize) {
+        guard !isAtFit else { return }
+        offset.width += delta.width
+        offset.height += delta.height
+        clampOffset(imageSize: imageSize, viewSize: viewSize)
+    }
+
     /// Clamp the pan offset so the image center stays inside the viewport.
     func clampOffset(imageSize: CGSize, viewSize: CGSize) {
         guard scale > 1.0 else {

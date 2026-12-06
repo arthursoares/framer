@@ -16,6 +16,7 @@ struct ZoomIndicator: View {
                     .foregroundStyle(Color.text1)
             }
             .buttonStyle(.plain)
+            .help("Toggle between Fit and Actual Size (⌘0 / ⌘1)")
 
             if !zoomState.isAtFit {
                 Button(action: onFit) {
@@ -27,6 +28,7 @@ struct ZoomIndicator: View {
                         .background(Color.surface3, in: RoundedRectangle(cornerRadius: 4))
                 }
                 .buttonStyle(.plain)
+                .help("Fit to Window (⌘0)")
             }
         }
         .padding(.horizontal, 10)

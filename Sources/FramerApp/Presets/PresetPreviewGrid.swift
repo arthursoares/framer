@@ -193,9 +193,9 @@ struct PresetPreviewGrid: View {
     }
 
     private func apply(_ preset: Preset) {
-        appState.currentConfig = preset.config
-        appState.activePresetName = preset.name
-        appState.appliedPresetConfig = preset.config
+        // One undoable "Apply Preset" step that also restores the previous
+        // active preset name on undo.
+        appState.applyPreset(preset)
     }
 
     /// Shown while the active preset has unsaved edits: says so, and offers

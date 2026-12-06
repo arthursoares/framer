@@ -23,12 +23,16 @@ public final class ConfigUndoCoalescer {
 
     /// Feed every observed config change here.
     /// - Parameters:
+    ///   - actionName: the Edit-menu title for the undo step ("Undo Apply
+    ///     Preset"). Callers that know what the edit was pass it; otherwise
+    ///     it is derived from the change (`actionName(from:to:)`).
     ///   - current: reads the live config (used at undo time to build redo).
     ///   - restore: writes the config back (the undo/redo action).
     public func configChanged(
         from old: ProcessingConfig,
         to new: ProcessingConfig,
         undoManager: UndoManager?,
+        actionName: String? = nil,
         current: @escaping @MainActor () -> ProcessingConfig,
         restore: @escaping @MainActor (ProcessingConfig) -> Void
     ) {
@@ -42,7 +46,7 @@ public final class ConfigUndoCoalescer {
             burstActive = true
             register(
                 baseline: old,
-                actionName: Self.actionName(from: old, to: new),
+                actionName: actionName ?? Self.actionName(from: old, to: new),
                 undoManager: undoManager,
                 current: current,
                 restore: restore

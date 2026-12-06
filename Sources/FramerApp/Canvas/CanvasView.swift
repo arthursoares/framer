@@ -7,7 +7,6 @@ struct CanvasView: View {
     @State private var viewModel = PreviewViewModel()
     @Binding var showOriginal: Bool
     @State private var isDropTargeted = false
-    @FocusState private var isFocused: Bool
     @State private var zoomState =  ZoomState()
     @State private var viewportSize: CGSize = .zero
     @State private var scrollMonitor: Any?
@@ -22,7 +21,6 @@ struct CanvasView: View {
             .onAppear {
                 updatePreview()
                 installScrollMonitor()
-                isFocused = true
             }
             .onDisappear { removeScrollMonitor() }
             .onChange(of: appState.selectedItems) { _, _ in
@@ -49,16 +47,17 @@ struct CanvasView: View {
             filmstrip
             exifBar
         }
-        .focusable()
-        .focused($isFocused)
-        .focusEffectDisabled()
         .background { FilmstripKeyboardMonitorView(appState: appState) }
         .onReceive(NotificationCenter.default.publisher(for: .framerOpenPhotos)) { _ in openFilePicker() }
         .onReceive(NotificationCenter.default.publisher(for: .framerSelectAll)) { _ in
-            appState.selectedItems = Set(appState.library.map(\.id))
+            appState.selectAllPhotos()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .framerToggleOriginal)) { _ in
+            guard appState.selectedPhoto != nil else { return }
+            showOriginal.toggle()
         }
         .onReceive(NotificationCenter.default.publisher(for: .framerDeleteSelected)) { _ in
-            withAnimation { appState.removeSelected() }
+            Motion.withAnimation { appState.removeSelected() }
         }
         .onReceive(NotificationCenter.default.publisher(for: .framerDeleteAll)) { _ in
             guard !appState.library.isEmpty else { return }
@@ -72,43 +71,40 @@ struct CanvasView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: .framerPreviousPhoto)) { _ in navigateFilmstrip(forward: false) }
         .onReceive(NotificationCenter.default.publisher(for: .framerNextPhoto)) { _ in navigateFilmstrip(forward: true) }
-        .onKeyPress(phases: .down, action: handleKeyPress)
-        .alert("Remove All Photos?", isPresented: $showDeleteAllConfirm) {
+        .modifier(ZoomCommandReceivers(
+            zoomIn: zoomIn, zoomOut: zoomOut, fit: zoomToFit, actualSize: zoomToActualSize
+        ))
+        .alert("Remove All Photos from Framer?", isPresented: $showDeleteAllConfirm) {
             Button("Cancel", role: .cancel) { }
             Button("Remove All", role: .destructive) {
-                withAnimation { appState.removeAllPhotos() }
+                Motion.withAnimation { appState.removeAllPhotos() }
             }
         } message: {
-            Text("This removes all \(appState.library.count) photos from Framer. Your original files won't be deleted.")
+            Text("This removes all \(appState.library.count) photos from Framer. Your original files won't be deleted, and you can undo this.")
         }
     }
 
-    private func handleKeyPress(_ press: KeyPress) -> KeyPress.Result {
-        if press.key == .space {
-            showOriginal.toggle()
-            return .handled
-        }
-        // ⌫ / ⌦ (remove selected photos) and ←/→ (step selection) are NOT
-        // handled here: they must work regardless of which view has focus, so
-        // they live in FilmstripKeyboardMonitor (window-scoped NSEvent
-        // monitor). ⌘⌫ (Delete All) is a menu command behind a confirmation.
-        guard press.modifiers.contains(.command) else { return .ignored }
-        switch press.characters {
-        case "+", "=":
-            Motion.withAnimation(.easeOut(duration: 0.15)) { zoomState.zoomIn() }
-            return .handled
-        case "-":
-            Motion.withAnimation(.easeOut(duration: 0.15)) { zoomState.zoomOut() }
-            return .handled
-        case "0":
-            Motion.withAnimation(.easeInOut(duration: 0.25)) { zoomState.fitToWindow() }
-            return .handled
-        case "1":
-            Motion.withAnimation(.easeInOut(duration: 0.25)) { zoomState.actualPixels() }
-            return .handled
-        default:
-            return .ignored
-        }
+    // Zoom and Before/After are menu commands (View menu) and Space is handled
+    // by FilmstripKeyboardMonitor, so none of them depend on which view holds
+    // keyboard focus. The canvas no longer needs to be focusable.
+
+    private func zoomIn() {
+        guard displayedImage != nil else { return }
+        Motion.withAnimation(.easeOut(duration: 0.15)) { zoomState.zoomIn() }
+    }
+
+    private func zoomOut() {
+        guard displayedImage != nil else { return }
+        Motion.withAnimation(.easeOut(duration: 0.15)) { zoomState.zoomOut() }
+    }
+
+    private func zoomToFit() {
+        Motion.withAnimation(.easeInOut(duration: 0.25)) { zoomState.fitToWindow() }
+    }
+
+    private func zoomToActualSize() {
+        guard displayedImage != nil else { return }
+        Motion.withAnimation(.easeInOut(duration: 0.25)) { zoomState.actualPixels() }
     }
 
     @ViewBuilder
@@ -535,14 +531,24 @@ struct CanvasView: View {
         // Guard against duplicate registration if onAppear fires multiple times
         if scrollMonitor != nil { return }
         scrollMonitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { event in
-            guard isHoveringViewport else { return event }
-            let delta = event.scrollingDeltaY
-            guard abs(delta) > 0.5 else { return event }
-            let factor: CGFloat = delta > 0 ? 1.05 : 0.95
-            Motion.withAnimation(.easeOut(duration: 0.1)) {
+            guard isHoveringViewport, displayedImage != nil else { return event }
+            // Two-finger scroll pans a zoomed image; ⌘-scroll zooms (pinch is
+            // the MagnifyGesture). At fit a plain scroll is left alone.
+            switch CanvasScrollPolicy.action(
+                modifiers: event.modifierFlags,
+                deltaX: event.scrollingDeltaX,
+                deltaY: event.scrollingDeltaY,
+                isAtFit: zoomState.isAtFit
+            ) {
+            case .zoom(let factor):
                 zoomState.zoom(by: factor, anchor: mouseLocationInViewport, viewSize: viewportSize)
+                return nil
+            case .pan(let delta):
+                zoomState.pan(by: delta, imageSize: fittedImageSize(), viewSize: viewportSize)
+                return nil
+            case .ignore:
+                return event
             }
-            return event // pass through so other UI can still scroll
         }
     }
 
@@ -551,6 +557,25 @@ struct CanvasView: View {
             NSEvent.removeMonitor(monitor)
             scrollMonitor = nil
         }
+    }
+}
+
+// MARK: - View-menu zoom commands
+
+/// Receives the View menu's zoom commands. Separate from `CanvasView.content`
+/// to keep that already-long modifier chain type-checkable.
+private struct ZoomCommandReceivers: ViewModifier {
+    let zoomIn: () -> Void
+    let zoomOut: () -> Void
+    let fit: () -> Void
+    let actualSize: () -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .onReceive(NotificationCenter.default.publisher(for: .framerZoomIn)) { _ in zoomIn() }
+            .onReceive(NotificationCenter.default.publisher(for: .framerZoomOut)) { _ in zoomOut() }
+            .onReceive(NotificationCenter.default.publisher(for: .framerZoomToFit)) { _ in fit() }
+            .onReceive(NotificationCenter.default.publisher(for: .framerZoomActualSize)) { _ in actualSize() }
     }
 }
 
