@@ -39,6 +39,26 @@ final class LayerListEditingTests: XCTestCase {
         XCTAssertEqual(effectCopy.label, "VHS")
     }
 
+    func test_compositeSummary_isEmptyAtDefaultsAndForNonEffectLayers() {
+        XCTAssertEqual(ShaderStyle.bwFilm.makeDefaultLayer().compositeSummary, "")
+        XCTAssertEqual(GPUEffectKind.vhs.makeDefaultLayer().compositeSummary, "")
+        XCTAssertEqual(CompositionLayer.border(BorderLayerParams()).compositeSummary, "")
+    }
+
+    func test_compositeSummary_showsNonDefaultOpacityAndBlend() {
+        var shader = ShaderLayerParams(style: .bwFilm)
+        shader.opacity = 0.6
+        XCTAssertEqual(CompositionLayer.shader(shader).compositeSummary, "60%")
+        shader.blendMode = .multiply
+        XCTAssertEqual(CompositionLayer.shader(shader).compositeSummary, "\(LayerBlendMode.multiply.label) 60%")
+        shader.opacity = 1.0
+        XCTAssertEqual(CompositionLayer.shader(shader).compositeSummary, LayerBlendMode.multiply.label)
+
+        guard case .gpuEffect(var gpu) = GPUEffectKind.dots.makeDefaultLayer() else { return XCTFail() }
+        gpu.opacity = 0.25
+        XCTAssertEqual(CompositionLayer.gpuEffect(gpu).compositeSummary, "25%")
+    }
+
     func test_duplicateLayer_insertsCopyDirectlyBelowOriginal() {
         let a = CompositionLayer.border(BorderLayerParams())
         let b = CompositionLayer.padding(PaddingLayerParams())

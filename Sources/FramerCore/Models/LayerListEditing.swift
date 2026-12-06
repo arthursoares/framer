@@ -23,6 +23,26 @@ extension CompositionLayer {
     }
 }
 
+extension CompositionLayer {
+    /// Compositing state of an effect (`.shader` / `.gpuEffect`) layer worth
+    /// showing in a row badge: "Multiply 60%", "60%" or "Screen". Empty at the
+    /// defaults (Normal, 100%) and for every other layer type — the row
+    /// already shows the effect's name, so a badge repeating it was noise.
+    public var compositeSummary: String {
+        let opacity: Double
+        let blendMode: LayerBlendMode
+        switch self {
+        case .shader(let p): (opacity, blendMode) = (p.opacity, p.blendMode)
+        case .gpuEffect(let p): (opacity, blendMode) = (p.opacity, p.blendMode)
+        default: return ""
+        }
+        var parts: [String] = []
+        if blendMode != .normal { parts.append(blendMode.label) }
+        if abs(opacity - 1.0) > 0.005 { parts.append("\(Int((opacity * 100).rounded()))%") }
+        return parts.joined(separator: " ")
+    }
+}
+
 extension Array where Element == CompositionLayer {
     /// Inserts a copy of the layer `id` directly below it (render order is top
     /// to bottom, so the copy applies right after the original).
