@@ -26,17 +26,10 @@ struct FilmstripView: View {
                             .focused($focusedPhotoID, equals: item.id)
                             .onKeyPress(phases: .down) { press in
                                 guard press.modifiers.isEmpty else { return .ignored }
-                                if press.key == .space {
-                                    onToggleOriginal()
-                                    return .handled
-                                }
-                                let forward: Bool
-                                switch press.key {
-                                case .leftArrow: forward = false
-                                case .rightArrow: forward = true
-                                default: return .ignored
-                                }
-                                focusedPhotoID = appState.selectAdjacentPhoto(forward: forward, from: item.id)
+                                // Arrows / ⌫ are handled window-wide by
+                                // FilmstripKeyboardMonitor; only space is local.
+                                guard press.key == .space else { return .ignored }
+                                onToggleOriginal()
                                 return .handled
                             }
                             .id(item.id)
@@ -81,7 +74,7 @@ struct FilmstripView: View {
                 .onChange(of: appState.selectedItems) { _, newValue in
                     guard !newValue.isEmpty else { return }
                     if let first = appState.selectedPhoto?.id {
-                        withAnimation {
+                        Motion.withAnimation {
                             proxy.scrollTo(first, anchor: .center)
                         }
                     }
@@ -89,14 +82,6 @@ struct FilmstripView: View {
             }
         }
         .background(Color.clear)
-        .onChange(of: appState.selectedItems) { _, selected in
-            // Menu navigation updates selection outside the filmstrip. When a
-            // thumbnail still owns focus, move focus with that selection so
-            // the next arrow continues from the newly selected photo.
-            if focusedPhotoID != nil, selected.count == 1 {
-                focusedPhotoID = selected.first
-            }
-        }
     }
 
     private func select(_ item: PhotoItem, extendingSelection: Bool) {

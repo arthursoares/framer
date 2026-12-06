@@ -15,10 +15,37 @@ struct LayerStrip: View {
 
     @State private var draggingID: UUID?
     @State private var dropTargetIndex: Int?
+    /// Set when a layer is added or duplicated so the strip (capped at 220pt)
+    /// scrolls the new row into view.
+    @State private var scrollTargetID: UUID?
 
     var body: some View {
+        ScrollViewReader { proxy in
+            stripContent
+                .onChange(of: scrollTargetID) { _, id in
+                    guard let id else { return }
+                    Task { @MainActor in
+                        try? await Task.sleep(for: .milliseconds(50))
+                        proxy.scrollTo(id, anchor: .center)
+                        scrollTargetID = nil
+                    }
+                }
+        }
+    }
+
+    private var stripContent: some View {
         ScrollView {
             VStack(spacing: 4) {
+                if layers.wrappedValue.count > 1 {
+                    // Render order is the array order (first layer applied first).
+                    Text("Applied top → bottom")
+                        .font(AppFont.body(11, weight: .regular))
+                        .foregroundStyle(Color.text3)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 4)
+                        .accessibilityLabel("Layers are applied from top to bottom")
+                }
+
                 ForEach(Array(layers.wrappedValue.enumerated()), id: \.element.id) { index, layer in
                     VStack(spacing: 0) {
                         // Drop indicator above this row
@@ -40,6 +67,9 @@ struct LayerStrip: View {
                             }
                             .accessibilityAction(named: Text("Move \(layer.label) down")) {
                                 moveLayer(layer.id, direction: .down)
+                            }
+                            .accessibilityAction(named: Text("Duplicate \(layer.label) layer")) {
+                                duplicateLayer(layer.id)
                             }
                             .accessibilityAction(named: Text("Delete \(layer.label) layer")) {
                                 deleteLayer(layer.id)
@@ -74,6 +104,7 @@ struct LayerStrip: View {
                             }
                         }
                     }
+                    .id(layer.id)
                 }
 
                 addLayerButton
@@ -100,65 +131,19 @@ struct LayerStrip: View {
     }
 
     private var addLayerButton: some View {
+        // Driven by the shared `LayerCatalog` (FramerCore) — the same grouped
+        // list the macOS app shows.
         Menu {
-            Button { addLayer(.border(BorderLayerParams())) } label: {
-                Label("Border", systemImage: "square.dashed")
-            }
-            Button { addLayer(.padding(PaddingLayerParams())) } label: {
-                Label("Padding", systemImage: "arrow.up.left.and.arrow.down.right")
-            }
-            Button { addLayer(.canvas(CanvasLayerParams())) } label: {
-                Label("Canvas", systemImage: "rectangle.on.rectangle")
-            }
-            Button { addLayer(.resize(ResizeLayerParams())) } label: {
-                Label("Resize", systemImage: "arrow.down.right.and.arrow.up.left")
-            }
-            Button { addLayer(.aspectRatio(AspectRatioLayerParams())) } label: {
-                Label("Aspect Ratio", systemImage: "aspectratio")
-            }
-            Button { addLayer(.orientation(OrientationLayerParams())) } label: {
-                Label("Orientation", systemImage: "rotate.right")
-            }
-            Button { addLayer(.caption(CaptionLayerParams())) } label: {
-                Label("Caption", systemImage: "textformat")
-            }
-            Button { addLayer(.dither(DitherLayerParams())) } label: {
-                Label("Dither", systemImage: "circle.dotted")
-            }
-            Divider()
-            Button { addLayer(.overlay(OverlayLayerParams(kind: .frame))) } label: {
-                Label("Frame Overlay", systemImage: "photo.artframe")
-            }
-            Button { addLayer(.overlay(OverlayLayerParams(kind: .dust))) } label: {
-                Label("Dust & Scratches", systemImage: "sparkles")
-            }
-            Button { addLayer(.overlay(OverlayLayerParams(kind: .lightLeak))) } label: {
-                Label("Light Leak", systemImage: "sun.max.trianglebadge.exclamationmark")
-            }
-            Button { addLayer(.overlay(OverlayLayerParams(kind: .wetPlate))) } label: {
-                Label("Wet Plate", systemImage: "drop.halffull")
-            }
-            Divider()
-            Button { addLayer(.lut(LUTLayerParams())) } label: {
-                Label("LUT", systemImage: "photo.artframe")
-            }
-            // Per-style shader entries — mirrors the GPU-effect pattern
-            // below so each shader (ASCII, Kuwahara, CRT, …) reads as its
-            // own first-class filter. Under the hood every entry still
-            // builds a `.shader` layer; the style chooses which renderer
-            // runs and which parameter panel shows in the inspector.
-            ForEach(ShaderStyle.allCases, id: \.self) { style in
-                Button { addLayer(style.makeDefaultLayer()) } label: {
-                    Label(style.label, systemImage: style.menuIcon)
-                }
-            }
-            Divider()
-            // Per-variant GPU-effect entries. Each is a first-class layer
-            // type in the picker (Option B of the bucket-UI refactor); under
-            // the hood all map to `.gpuEffect` with pre-scoped defaults.
-            ForEach(GPUEffectKind.userFacingCases, id: \.self) { kind in
-                Button { addLayer(kind.makeDefaultLayer()) } label: {
-                    Label(kind.label, systemImage: kind.menuIcon)
+            ForEach(LayerCatalog.groupedEntries, id: \.group) { section in
+                Menu {
+                    ForEach(section.entries) { entry in
+                        Button { addLayer(entry.makeLayer()) } label: {
+                            Label(entry.title, systemImage: entry.systemImage)
+                        }
+                        .accessibilityHint(entry.summary)
+                    }
+                } label: {
+                    Label(section.group.title, systemImage: section.group.systemImage)
                 }
             }
         } label: {
@@ -176,6 +161,14 @@ struct LayerStrip: View {
 
     private func addLayer(_ layer: CompositionLayer) {
         layers.wrappedValue.append(layer)
+        scrollTargetID = layer.id
+    }
+
+    private func duplicateLayer(_ layerID: UUID) {
+        var updated = layers.wrappedValue
+        guard let copyID = updated.duplicateLayer(id: layerID) else { return }
+        layers.wrappedValue = updated
+        scrollTargetID = copyID
     }
 
     private func toggleVisibility(for layerID: UUID) {
@@ -221,10 +214,12 @@ struct LayerRow: View {
                     .foregroundStyle(layer.isEnabled ? Color.text0 : Color.text2)
                     .fixedSize(horizontal: false, vertical: true)
 
-                Text(layer.accessibilitySummary)
-                    .font(AppFont.badgeSummary)
-                    .foregroundStyle(Color.text3)
-                    .fixedSize(horizontal: false, vertical: true)
+                if !layer.accessibilitySummary.isEmpty {
+                    Text(layer.accessibilitySummary)
+                        .font(AppFont.badgeSummary)
+                        .foregroundStyle(Color.text3)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
 
             Spacer()
@@ -333,8 +328,9 @@ extension CompositionLayer {
         case .dither(let p): return p.algorithm.label
         case .aspectRatio(let p): return "\(p.ratioWidth):\(p.ratioHeight)"
         case .lut(let p): return p.lutName.isEmpty ? "None" : p.lutName
-        case .shader(let p): return p.style.label
-        case .gpuEffect(let p): return p.kind.label
+        // The row title already names the effect; only non-default
+        // blend/opacity is worth a second line (empty → line hidden).
+        case .shader, .gpuEffect: return compositeSummary
         }
     }
 }

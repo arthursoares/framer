@@ -13,11 +13,15 @@ struct ExifInfoBar: View {
               case .caption(let params) = captionLayer else {
             return "(no caption)"
         }
+        let resolved: String
         switch params.mode {
-        case .template(let t): return exif.resolve(template: t)
-        case .custom(let s): return s
+        case .template(let t): resolved = exif.resolve(template: t)
+        case .custom(let s): resolved = s
         case .none: return "(no caption)"
         }
+        // A template can resolve to nothing (e.g. missing EXIF); show a dash
+        // rather than a blank line under the CAPTION header.
+        return resolved.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "—" : resolved
     }
 
     var body: some View {
@@ -46,6 +50,10 @@ struct ExifInfoBar: View {
                 Text(captionText)
                     .font(AppFont.mono(11))
                     .foregroundStyle(Color.text1)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .frame(maxWidth: 280, alignment: .trailing)
+                    .help(captionText)
             }
 
             if let size = outputSize {
@@ -76,6 +84,8 @@ struct ExifInfoBar: View {
                     }
             }
             .buttonStyle(.plain)
+            .accessibilityLabel("EXIF details")
+            .help("Show EXIF details")
             .popover(isPresented: $showingInspector) {
                 EXIFInspectorPopover(exif: exif)
             }

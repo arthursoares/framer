@@ -38,11 +38,23 @@ public enum MetadataWriter {
                 }
             }
 
-            // Reset orientation to normal since we apply rotation manually
+            // Reset orientation to normal: the source's EXIF orientation (and
+            // any user rotation) is baked into the pixels before encoding
+            // (see OrientedImageLoader), so a surviving tag would rotate twice.
             properties[kCGImagePropertyOrientation as String] = 1
             if var tiff = properties[kCGImagePropertyTIFFDictionary as String] as? [String: Any] {
                 tiff[kCGImagePropertyTIFFOrientation as String] = 1
                 properties[kCGImagePropertyTIFFDictionary as String] = tiff
+            }
+
+            // Dimensions copied from the source would contradict the exported
+            // pixels (rotated/mirrored source, plus borders): describe the output.
+            properties[kCGImagePropertyPixelWidth as String] = image.width
+            properties[kCGImagePropertyPixelHeight as String] = image.height
+            if var exif = properties[kCGImagePropertyExifDictionary as String] as? [String: Any] {
+                exif[kCGImagePropertyExifPixelXDimension as String] = image.width
+                exif[kCGImagePropertyExifPixelYDimension as String] = image.height
+                properties[kCGImagePropertyExifDictionary as String] = exif
             }
 
             // Add IPTC keywords

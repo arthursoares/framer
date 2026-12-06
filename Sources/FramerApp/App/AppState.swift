@@ -7,10 +7,18 @@ struct PresetOperationAlert: Identifiable {
     let message: String
 }
 
+/// Transient result of the most recent import, shown as a banner over the canvas.
+/// A fresh `id` per import lets the view restart its auto-dismiss timer.
+struct ImportNotice: Identifiable, Equatable {
+    let id = UUID()
+    let summary: PhotoImportSummary
+}
+
 @MainActor
 @Observable
 final class AppState {
     var library: [PhotoItem] = []
+    var importNotice: ImportNotice?
     var selectedItems: Set<PhotoItem.ID> = []
     var currentConfig: ProcessingConfig = .default
     var activePresetName: String?
@@ -21,6 +29,13 @@ final class AppState {
     var isPresetModified: Bool {
         guard activePresetName != nil, let applied = appliedPresetConfig else { return false }
         return currentConfig != applied
+    }
+
+    /// Discards manual edits and restores the settings of the active preset as
+    /// it was applied. No-op unless a preset is active.
+    func revertToAppliedPreset() {
+        guard activePresetName != nil, let applied = appliedPresetConfig else { return }
+        currentConfig = applied
     }
     var presets: [Preset] = []
     let presetStore: PresetStore
@@ -441,31 +456,23 @@ final class AppState {
 
     // MARK: - Photo Import
 
-    func addPhotos(from urls: [URL]) {
-        let imageExts: Set<String> = ["jpg", "jpeg", "png", "tiff", "tif", "heic"]
-        var allFiles: [URL] = []
-        for url in urls {
-            var isDir: ObjCBool = false
-            FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir)
-            if isDir.boolValue {
-                let files = (try? FileManager.default.contentsOfDirectory(
-                    at: url, includingPropertiesForKeys: nil)
-                ) ?? []
-                allFiles += files.filter { imageExts.contains($0.pathExtension.lowercased()) }
-            } else if imageExts.contains(url.pathExtension.lowercased()) {
-                allFiles.append(url)
-            }
-        }
-        let existing = Set(library.map(\.url))
-        let newItems = allFiles
-            .filter { !existing.contains($0) }
-            .map { PhotoItem(url: $0) }
+    /// Adds the given files and folders (recursively, bounded depth) to the
+    /// library and publishes a summary via `importNotice` so the UI can say what
+    /// was added and what was skipped (RAW, unsupported, duplicates, unreadable).
+    @discardableResult
+    func addPhotos(from urls: [URL], unreadableCount: Int = 0) -> PhotoImportSummary {
+        var plan = PhotoImport.plan(urls: urls, existing: Set(library.map(\.url)))
+        // Items the drop target couldn't even resolve to a URL.
+        plan.summary.unreadable += unreadableCount
+        let newItems = plan.files.map { PhotoItem(url: $0) }
         let wasEmpty = library.isEmpty
         library.append(contentsOf: newItems)
         // Auto-select first photo when adding to empty library
         if wasEmpty, let first = newItems.first {
             selectedItems = [first.id]
         }
+        importNotice = ImportNotice(summary: plan.summary)
+        return plan.summary
     }
 
     func rotateItem(_ id: PhotoItem.ID, clockwise: Bool) {

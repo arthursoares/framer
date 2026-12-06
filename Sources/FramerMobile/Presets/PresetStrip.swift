@@ -9,6 +9,83 @@ struct PresetStrip: View {
     @State private var renameText = ""
     @State private var saveText = ""
     @State private var pendingDeletion: Preset?
+    @State private var pendingUpdate: Preset?
+
+    private func apply(_ preset: Preset) {
+        appState.currentConfig = preset.config
+        appState.activePresetName = preset.name
+        appState.appliedPresetConfig = preset.config
+    }
+
+    @ViewBuilder
+    private func presetCard(_ preset: Preset) -> some View {
+        let isActive = appState.activePresetName == preset.name
+        let isModified = isActive && appState.isPresetModified
+        let outputNote = PresetOutputSummary.description(
+            applying: preset.config,
+            over: appState.currentConfig
+        )
+        PresetCard(
+            preset: preset,
+            isActive: isActive,
+            isModified: isModified,
+            outputNote: outputNote,
+            thumbnail: cache.previews[preset.id],
+            onTap: { apply(preset) }
+        )
+        .contextMenu {
+            if let outputNote {
+                // Informational only: applying this preset also switches output settings.
+                Button {} label: {
+                    Label(outputNote, systemImage: "doc.badge.gearshape")
+                }
+                .disabled(true)
+            }
+            Button {
+                apply(preset)
+            } label: {
+                Label("Apply", systemImage: "checkmark.circle")
+            }
+            if isModified {
+                Button {
+                    appState.revertToAppliedPreset()
+                } label: {
+                    Label("Revert Changes", systemImage: "arrow.uturn.backward")
+                }
+            }
+            Button {
+                pendingUpdate = preset
+            } label: {
+                Label("Update with Current Settings", systemImage: "arrow.triangle.2.circlepath")
+            }
+            .disabled(preset.config == appState.currentConfig)
+            Button {
+                renameText = preset.name
+                renamingPreset = preset
+            } label: {
+                Label("Rename", systemImage: "pencil")
+            }
+            Button {
+                exportPreset(preset)
+            } label: {
+                Label("Export…", systemImage: "square.and.arrow.up")
+            }
+            Divider()
+            Button(role: .destructive) {
+                pendingDeletion = preset
+            } label: {
+                Label("Delete", systemImage: "trash")
+            }
+        }
+        // Long-press menus are invisible to VoiceOver users: expose the same actions.
+        .accessibilityAction(named: "Update with Current Settings") { pendingUpdate = preset }
+        .accessibilityAction(named: "Rename") {
+            renameText = preset.name
+            renamingPreset = preset
+        }
+        .accessibilityAction(named: "Export") { exportPreset(preset) }
+        .accessibilityAction(named: "Delete") { pendingDeletion = preset }
+    }
 
     var body: some View {
         @Bindable var appState = appState
@@ -16,47 +93,7 @@ struct PresetStrip: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
                 ForEach(appState.presets) { preset in
-                    PresetCard(
-                        preset: preset,
-                        isActive: appState.activePresetName == preset.name,
-                        thumbnail: cache.previews[preset.id],
-                        onTap: {
-                            appState.currentConfig = preset.config
-                            appState.activePresetName = preset.name
-                            appState.appliedPresetConfig = preset.config
-                        }
-                    )
-                    .contextMenu {
-                        Button {
-                            appState.currentConfig = preset.config
-                            appState.activePresetName = preset.name
-                            appState.appliedPresetConfig = preset.config
-                        } label: {
-                            Label("Apply", systemImage: "checkmark.circle")
-                        }
-                        Button {
-                            renameText = preset.name
-                            renamingPreset = preset
-                        } label: {
-                            Label("Rename", systemImage: "pencil")
-                        }
-                        Button {
-                            appState.updatePreset(preset)
-                        } label: {
-                            Label("Update with Current Settings", systemImage: "arrow.triangle.2.circlepath")
-                        }
-                        Button {
-                            exportPreset(preset)
-                        } label: {
-                            Label("Export", systemImage: "square.and.arrow.up")
-                        }
-                        Divider()
-                        Button(role: .destructive) {
-                            pendingDeletion = preset
-                        } label: {
-                            Label("Delete", systemImage: "trash")
-                        }
-                    }
+                    presetCard(preset)
                     .confirmationDialog(
                         "Delete “\(preset.name)”?",
                         isPresented: Binding(
@@ -95,8 +132,8 @@ struct PresetStrip: View {
                         )
 
                         Text("Save")
-                            .font(AppFont.body(10))
-                            .foregroundStyle(Color.text3)
+                            .font(AppFont.body(11))
+                            .foregroundStyle(Color.text2)
                             .padding(.top, 4)
                     }
                     .frame(width: 72)
@@ -122,8 +159,8 @@ struct PresetStrip: View {
                         )
 
                         Text("Import")
-                            .font(AppFont.body(10))
-                            .foregroundStyle(Color.text3)
+                            .font(AppFont.body(11))
+                            .foregroundStyle(Color.text2)
                             .padding(.top, 4)
                     }
                     .frame(width: 72)
@@ -133,6 +170,23 @@ struct PresetStrip: View {
             .padding(.horizontal, 16)
         }
         .frame(height: 100)
+        .confirmationDialog(
+            "Update “\(pendingUpdate?.name ?? "")”?",
+            isPresented: Binding(
+                get: { pendingUpdate != nil },
+                set: { if !$0 { pendingUpdate = nil } }
+            ),
+            titleVisibility: .visible,
+            presenting: pendingUpdate
+        ) { preset in
+            Button("Replace Saved Settings", role: .destructive) {
+                appState.updatePreset(preset)
+                pendingUpdate = nil
+            }
+            Button("Cancel", role: .cancel) { pendingUpdate = nil }
+        } message: { _ in
+            Text("This overwrites the saved preset with your current settings. It can’t be undone.")
+        }
         .fileImporter(
             isPresented: $showingImporter,
             allowedContentTypes: [.json],
@@ -229,8 +283,19 @@ struct PresetStrip: View {
 struct PresetCard: View {
     let preset: Preset
     let isActive: Bool
+    /// True for the active preset when the current settings differ from it.
+    var isModified = false
+    /// e.g. "Sets output: PNG" — present when applying would change output settings.
+    var outputNote: String?
     let thumbnail: UIImage?
     let onTap: () -> Void
+
+    private var accessibilityDescription: String {
+        var parts = [preset.name]
+        if isActive { parts.append(isModified ? "active, modified" : "active") }
+        if let outputNote { parts.append(outputNote) }
+        return parts.joined(separator: ", ")
+    }
 
     var body: some View {
         Button(action: onTap) {
@@ -263,15 +328,28 @@ struct PresetCard: View {
                             .offset(x: 3, y: -3)
                     }
                 }
+                .overlay(alignment: .topLeading) {
+                    if isModified {
+                        // Unsaved edits to the active preset (matches the macOS dot).
+                        Circle()
+                            .fill(Color.accent)
+                            .frame(width: 8, height: 8)
+                            .overlay(Circle().stroke(Color.surface0, lineWidth: 1.5))
+                            .offset(x: -2, y: -2)
+                    }
+                }
 
                 Text(preset.name)
-                    .font(AppFont.body(10))
-                    .foregroundStyle(isActive ? Color.accent : Color.text3)
+                    .font(AppFont.body(11))
+                    .foregroundStyle(isActive ? Color.accent : Color.text2)
                     .lineLimit(1)
                     .padding(.top, 4)
             }
             .frame(width: 72)
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(accessibilityDescription)
+        .accessibilityHint("Touch and hold for more options")
+        .accessibilityAddTraits(isActive ? .isSelected : [])
     }
 }
