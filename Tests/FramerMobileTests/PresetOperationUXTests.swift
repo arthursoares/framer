@@ -19,6 +19,21 @@ final class PresetOperationUXTests: XCTestCase {
         XCTAssertEqual(state.presetOperationAlert?.title, "Preset Not Saved")
     }
 
+    func test_revertToAppliedPresetDiscardsEditsAndClearsModifiedState() {
+        let state = AppState(presetStore: failingStore(), initializeDefaults: false)
+        let preset = Preset(name: "Look", config: .default)
+        state.activePresetName = preset.name
+        state.appliedPresetConfig = preset.config
+        state.currentConfig = preset.config
+        state.currentConfig.padding = 999
+        XCTAssertTrue(state.isPresetModified)
+
+        state.revertToAppliedPreset()
+
+        XCTAssertEqual(state.currentConfig, preset.config)
+        XCTAssertFalse(state.isPresetModified)
+    }
+
     func test_duplicateRenameIsRejectedWithoutChangingActiveName() {
         let state = AppState(presetStore: failingStore(), initializeDefaults: false)
         let first = Preset(name: "First", config: .default)
