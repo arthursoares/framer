@@ -8,55 +8,86 @@ struct LayerListSection: View {
     @Binding var layers: [CompositionLayer]
     @State private var draggingLayerID: UUID?
     @State private var dropTargetIndex: Int?
+    /// The layer most recently added or duplicated. Its row is created
+    /// expanded (`startsExpanded`) and the list scrolls to it.
+    @State private var newlyAddedLayerID: UUID?
 
     var body: some View {
         SidebarSection("LAYERS (\(layers.count))", metrics: SidebarMetrics(expandedBodyInset: 0)) {
-            VStack(alignment: .leading, spacing: Spacing.xs) {
-                ForEach(Array(layers.enumerated()), id: \.element.id) { index, layer in
-                    LayerPanelRow(
-                        layer: binding(for: layer),
-                        isDragging: draggingLayerID == layer.id,
-                        isDropTarget: dropTargetIndex == index,
-                        onDelete: { removeLayer(at: index) },
-                        onMoveUp: index > 0 ? { moveLayer(from: index, to: index - 1) } : nil,
-                        onMoveDown: index < layers.count - 1 ? { moveLayer(from: index, to: index + 1) } : nil,
-                        onDragStart: { draggingLayerID = layer.id }
-                    )
-                    // Drop indicator is an overlay rather than a view inserted
-                    // into the layout flow: inserting it used to push the row
-                    // down on hover, sliding it out from under the cursor and
-                    // flipping `isTargeted` off — a flicker loop that made drops
-                    // hard to land. An overlay never reflows the list.
-                    .overlay(alignment: .top) {
-                        if dropTargetIndex == index {
-                            dropIndicator
-                                .offset(y: -Spacing.xs)
+            ScrollViewReader { proxy in
+                layerStack
+                    .onChange(of: newlyAddedLayerID) { _, id in
+                        guard let id else { return }
+                        // Let the new (expanded) row lay out before scrolling to it.
+                        Task { @MainActor in
+                            try? await Task.sleep(for: .milliseconds(80))
+                            proxy.scrollTo(id, anchor: .top)
                         }
                     }
-                    .dropDestination(for: String.self) { items, _ in
-                        dropTargetIndex = nil
-                        draggingLayerID = nil
-                        guard let droppedIDString = items.first,
-                              let droppedID = UUID(uuidString: droppedIDString),
-                              let fromIndex = layers.firstIndex(where: { $0.id == droppedID }),
-                              fromIndex != index else { return false }
+            }
+        }
+    }
 
-                        let toOffset = index > fromIndex ? index + 1 : index
+    private var layerStack: some View {
+        VStack(alignment: .leading, spacing: Spacing.xs) {
+            if layers.count > 1 {
+                // Render order is the array order: FrameProcessor
+                // .applyConfiguredLayers iterates `layers` first to last,
+                // each layer consuming the previous layer's output.
+                Text("Applied top → bottom")
+                    .font(AppFont.controlLabel)
+                    .foregroundStyle(Color.text3)
+                    .padding(.horizontal, Spacing.xs * 2)
+                    .accessibilityLabel("Layers are applied from top to bottom")
+            }
 
-                        withAnimation(.easeInOut(duration: 0.2)) {
-                            layers.move(fromOffsets: IndexSet(integer: fromIndex), toOffset: toOffset)
-                        }
-                        return true
-                    } isTargeted: { targeted in
-                        withAnimation(.easeInOut(duration: 0.15)) {
-                            dropTargetIndex = targeted ? index : (dropTargetIndex == index ? nil : dropTargetIndex)
-                        }
+            ForEach(Array(layers.enumerated()), id: \.element.id) { index, layer in
+                LayerPanelRow(
+                    layer: binding(for: layer),
+                    isDragging: draggingLayerID == layer.id,
+                    isDropTarget: dropTargetIndex == index,
+                    startsExpanded: layer.id == newlyAddedLayerID,
+                    onDelete: { removeLayer(at: index) },
+                    onMoveUp: index > 0 ? { moveLayer(from: index, to: index - 1) } : nil,
+                    onMoveDown: index < layers.count - 1 ? { moveLayer(from: index, to: index + 1) } : nil,
+                    onDragStart: { draggingLayerID = layer.id },
+                    onDuplicate: { duplicateLayer(id: layer.id) }
+                )
+                .id(layer.id)
+                // Drop indicator is an overlay rather than a view inserted
+                // into the layout flow: inserting it used to push the row
+                // down on hover, sliding it out from under the cursor and
+                // flipping `isTargeted` off — a flicker loop that made drops
+                // hard to land. An overlay never reflows the list.
+                .overlay(alignment: .top) {
+                    if dropTargetIndex == index {
+                        dropIndicator
+                            .offset(y: -Spacing.xs)
                     }
                 }
+                .dropDestination(for: String.self) { items, _ in
+                    dropTargetIndex = nil
+                    draggingLayerID = nil
+                    guard let droppedIDString = items.first,
+                          let droppedID = UUID(uuidString: droppedIDString),
+                          let fromIndex = layers.firstIndex(where: { $0.id == droppedID }),
+                          fromIndex != index else { return false }
 
-                addLayerMenu
-                    .padding(.top, Spacing.xs)
+                    let toOffset = index > fromIndex ? index + 1 : index
+
+                    withAnimation(.easeInOut(duration: 0.2)) {
+                        layers.move(fromOffsets: IndexSet(integer: fromIndex), toOffset: toOffset)
+                    }
+                    return true
+                } isTargeted: { targeted in
+                    withAnimation(.easeInOut(duration: 0.15)) {
+                        dropTargetIndex = targeted ? index : (dropTargetIndex == index ? nil : dropTargetIndex)
+                    }
+                }
             }
+
+            addLayerMenu
+                .padding(.top, Spacing.xs)
         }
     }
 
@@ -77,95 +108,21 @@ struct LayerListSection: View {
     }
 
     private var addLayerMenu: some View {
+        // Driven by the shared `LayerCatalog` (FramerCore) — the same
+        // grouped list the iOS app shows. Every entry builds its layer with
+        // default parameters; `.shader` / `.gpuEffect` entries are pre-scoped
+        // to one style/kind so each reads as its own first-class filter.
         Menu {
-            Button {
-                addLayer(.aspectRatio(AspectRatioLayerParams()))
-            } label: {
-                Label("Aspect Ratio", systemImage: "crop")
-            }
-            Button {
-                addLayer(.border(BorderLayerParams()))
-            } label: {
-                Label("Border", systemImage: "square.dashed")
-            }
-            Button {
-                addLayer(.padding(PaddingLayerParams()))
-            } label: {
-                Label("Padding", systemImage: "arrow.up.left.and.arrow.down.right")
-            }
-            Button {
-                addLayer(.canvas(CanvasLayerParams()))
-            } label: {
-                Label("Canvas", systemImage: "rectangle.on.rectangle")
-            }
-            Button {
-                addLayer(.resize(ResizeLayerParams()))
-            } label: {
-                Label("Resize", systemImage: "arrow.down.right.and.arrow.up.left")
-            }
-            Button {
-                addLayer(.orientation(OrientationLayerParams()))
-            } label: {
-                Label("Orientation", systemImage: "rotate.right")
-            }
-            Button {
-                addLayer(.caption(CaptionLayerParams()))
-            } label: {
-                Label("Caption", systemImage: "textformat")
-            }
-            Button {
-                addLayer(.dither(DitherLayerParams()))
-            } label: {
-                Label("Dither", systemImage: "circle.dotted")
-            }
-            Divider()
-            Button {
-                addLayer(.overlay(OverlayLayerParams(kind: .frame)))
-            } label: {
-                Label("Frame Overlay", systemImage: "photo.artframe")
-            }
-            Button {
-                addLayer(.overlay(OverlayLayerParams(kind: .dust)))
-            } label: {
-                Label("Dust & Scratches", systemImage: "sparkles")
-            }
-            Button {
-                addLayer(.overlay(OverlayLayerParams(kind: .lightLeak)))
-            } label: {
-                Label("Light Leak", systemImage: "sun.max.trianglebadge.exclamationmark")
-            }
-            Button {
-                addLayer(.overlay(OverlayLayerParams(kind: .wetPlate)))
-            } label: {
-                Label("Wet Plate", systemImage: "drop.halffull")
-            }
-            Divider()
-            Button {
-                addLayer(.lut(LUTLayerParams()))
-            } label: {
-                Label("LUT", systemImage: "photo.artframe")
-            }
-            // One menu entry per shader style. Each constructs a `.shader`
-            // layer pre-scoped to that specific style with its default
-            // parameters. Mirrors the `GPUEffectKind` pattern below so
-            // shaders feel like first-class filters (ASCII, Kuwahara, CRT,
-            // …) rather than being tucked under a single umbrella "+
-            // Shader" button that asks the user to pick a style afterward.
-            ForEach(ShaderStyle.allCases, id: \.self) { style in
-                Button { addLayer(style.makeDefaultLayer()) } label: {
-                    Label(style.label, systemImage: style.menuIcon)
-                }
-            }
-            Divider()
-            // One menu entry per user-facing GPU-effect variant. Each
-            // constructs a .gpuEffect layer pre-scoped to that specific kind
-            // with sensible default parameters — so "+ Dots" feels like its
-            // own layer type even though the underlying data model is still
-            // the shared .gpuEffect case. Avoids the confusion of a single
-            // "+ GPU Effect" umbrella that then asks users to pick a variant.
-            ForEach(GPUEffectKind.userFacingCases, id: \.self) { kind in
-                Button { addLayer(kind.makeDefaultLayer()) } label: {
-                    Label(kind.label, systemImage: kind.menuIcon)
+            ForEach(LayerCatalog.groupedEntries, id: \.group) { section in
+                Menu {
+                    ForEach(section.entries) { entry in
+                        Button { addLayer(entry.makeLayer()) } label: {
+                            Label(entry.title, systemImage: entry.systemImage)
+                        }
+                        .help(entry.summary)
+                    }
+                } label: {
+                    Label(section.group.title, systemImage: section.group.systemImage)
                 }
             }
         } label: {
@@ -184,9 +141,21 @@ struct LayerListSection: View {
         }
     }
 
+    /// Appends at the end of the stack (the last layer to be applied), then
+    /// expands and scrolls to the new row so the user lands on its controls.
     private func addLayer(_ layer: CompositionLayer) {
+        newlyAddedLayerID = layer.id
         withAnimation(.easeInOut(duration: 0.2)) {
             layers.append(layer)
+        }
+    }
+
+    private func duplicateLayer(id: UUID) {
+        var updated = layers
+        guard let copyID = updated.duplicateLayer(id: id) else { return }
+        newlyAddedLayerID = copyID
+        withAnimation(.easeInOut(duration: 0.2)) {
+            layers = updated
         }
     }
 

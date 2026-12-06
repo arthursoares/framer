@@ -243,6 +243,17 @@ public enum OverlayKind: String, Codable, CaseIterable, Sendable {
         }
     }
 
+    /// SF Symbol for the layer row and the add-layer menu. Distinct per kind
+    /// (Light Leak previously used a warning-style triangle badge).
+    public var menuIcon: String {
+        switch self {
+        case .frame: return "photo.artframe"
+        case .dust: return "sparkles"
+        case .lightLeak: return "sun.max"
+        case .wetPlate: return "drop.halffull"
+        }
+    }
+
     /// File name prefix used to auto-categorize discovered overlays.
     public var filePrefix: String {
         switch self {
@@ -1054,17 +1065,17 @@ public enum ShaderStyle: String, Codable, CaseIterable, Sendable {
     /// hidden under an umbrella "+ Shader" button.
     public var menuIcon: String {
         switch self {
-        case .ascii:       return "textformat"
+        case .ascii:       return "terminal"
         case .crimewave:   return "flame"
         case .narc:        return "moon.stars"
         case .shiba:       return "pawprint"
         case .pixelSort:   return "rectangle.split.3x1"
         case .distantPast: return "hourglass"
         case .crt:         return "tv"
-        case .halftone:    return "circle.dotted"
+        case .halftone:    return "circle.grid.hex"
         case .kuwahara:    return "paintbrush.pointed"
-        case .roughBorder: return "square.dashed"
-        case .filmGrain:   return "circle.grid.3x3"
+        case .roughBorder: return "square.dashed.inset.filled"
+        case .filmGrain:   return "film"
         case .bwFilm:      return "circle.lefthalf.filled.inverse"
         }
     }
@@ -2661,14 +2672,16 @@ public enum CompositionLayer: Identifiable, Codable, Equatable, Sendable {
         case .padding: return "arrow.up.left.and.arrow.down.right"
         case .canvas: return "rectangle.on.rectangle"
         case .resize: return "arrow.down.right.and.arrow.up.left"
-        case .overlay(let p): return p.kind == .frame ? "photo.artframe" : "sparkles"
+        case .overlay(let p): return p.kind.menuIcon
         case .orientation: return "rotate.right"
         case .caption: return "textformat"
         case .dither: return "circle.dotted"
-        case .aspectRatio: return "crop"
-        case .lut: return "photo.artframe"
-        case .shader: return "sparkles"
-        case .gpuEffect: return "sparkles.rectangle.stack"
+        case .aspectRatio: return "aspectratio"
+        case .lut: return "camera.filters"
+        // Per-style / per-kind icons: the row shows the same symbol as the
+        // add-layer menu entry that created it (see `LayerCatalog`).
+        case .shader(let p): return p.style.menuIcon
+        case .gpuEffect(let p): return p.kind.menuIcon
         }
     }
 

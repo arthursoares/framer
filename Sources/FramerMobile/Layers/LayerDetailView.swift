@@ -61,13 +61,39 @@ struct LayerDetailView: View {
                 }
                 .padding(.horizontal, 16)
 
-                // Layer-specific controls
+                // Layer-specific controls. A hidden layer stays editable, the
+                // same as on macOS: you can tune it first and reveal it later.
+                if !layer.isEnabled {
+                    Text("This layer is hidden. Changes won't show until you make it visible.")
+                        .font(AppFont.body(12, weight: .regular))
+                        .foregroundStyle(Color.text3)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 16)
+                }
+
                 layerControls
                     .padding(.horizontal, 16)
-                    .opacity(layer.isEnabled ? 1.0 : 0.55)
-                    .allowsHitTesting(layer.isEnabled)
 
                 Spacer(minLength: 20)
+
+                // Duplicate button
+                Button {
+                    var updated = appState.editorLayers
+                    if updated.duplicateLayer(id: layer.id) != nil {
+                        appState.editorLayers = updated
+                        dismiss()
+                    }
+                } label: {
+                    Text("Duplicate Layer")
+                        .font(AppFont.buttonText)
+                        .foregroundStyle(Color.text1)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 14)
+                        .background(Color.surface2, in: RoundedRectangle(cornerRadius: CornerRadius.lg))
+                }
+                .padding(.horizontal, 16)
+                .accessibilityLabel("Duplicate \(layer.label) layer")
+                .accessibilityHint("Adds a copy of this layer directly below it")
 
                 // Delete button
                 Button(role: .destructive) {

@@ -40,7 +40,13 @@ public final class ConfigUndoCoalescer {
 
         if !burstActive {
             burstActive = true
-            register(baseline: old, undoManager: undoManager, current: current, restore: restore)
+            register(
+                baseline: old,
+                actionName: Self.actionName(from: old, to: new),
+                undoManager: undoManager,
+                current: current,
+                restore: restore
+            )
         }
         burstTask?.cancel()
         burstTask = Task { [weak self] in
@@ -50,8 +56,23 @@ public final class ConfigUndoCoalescer {
         }
     }
 
+    /// Menu title for an undo entry, so Edit shows "Undo Delete Layer" rather
+    /// than a generic "Undo Edit". Layer structure changes are recognised by
+    /// layer-id sets/order; everything else stays "Edit".
+    public static func actionName(from old: ProcessingConfig, to new: ProcessingConfig) -> String {
+        let oldIDs = (old.layers ?? []).map(\.id)
+        let newIDs = (new.layers ?? []).map(\.id)
+        guard oldIDs != newIDs else { return "Edit" }
+        let oldSet = Set(oldIDs), newSet = Set(newIDs)
+        if newIDs.count == oldIDs.count + 1, oldSet.isSubset(of: newSet) { return "Add Layer" }
+        if newIDs.count == oldIDs.count - 1, newSet.isSubset(of: oldSet) { return "Delete Layer" }
+        if oldSet == newSet, newIDs.count == oldIDs.count { return "Reorder Layers" }
+        return "Edit"
+    }
+
     private func register(
         baseline: ProcessingConfig,
+        actionName: String,
         undoManager: UndoManager,
         current: @escaping @MainActor () -> ProcessingConfig,
         restore: @escaping @MainActor (ProcessingConfig) -> Void
@@ -63,6 +84,7 @@ public final class ConfigUndoCoalescer {
                 if let undoManager {
                     coalescer.register(
                         baseline: current(),
+                        actionName: actionName,
                         undoManager: undoManager,
                         current: current,
                         restore: restore
@@ -74,6 +96,6 @@ public final class ConfigUndoCoalescer {
                 restore(baseline)
             }
         }
-        undoManager.setActionName("Edit")
+        undoManager.setActionName(actionName)
     }
 }
