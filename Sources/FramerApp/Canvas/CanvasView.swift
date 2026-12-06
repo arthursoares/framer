@@ -52,6 +52,7 @@ struct CanvasView: View {
         .focusable()
         .focused($isFocused)
         .focusEffectDisabled()
+        .background { FilmstripKeyboardMonitorView(appState: appState) }
         .onReceive(NotificationCenter.default.publisher(for: .framerOpenPhotos)) { _ in openFilePicker() }
         .onReceive(NotificationCenter.default.publisher(for: .framerSelectAll)) { _ in
             appState.selectedItems = Set(appState.library.map(\.id))
@@ -87,26 +88,10 @@ struct CanvasView: View {
             showOriginal.toggle()
             return .handled
         }
-        // Backspace removes the selected photo(s). Handled here (scoped to
-        // canvas focus) rather than as a menu key equivalent, so it never
-        // steals Backspace from text fields in the inspector. ⌘⌫ (Delete All)
-        // is a separate menu command routed through a confirmation alert.
-        if press.key == .delete, !press.modifiers.contains(.command) {
-            guard !appState.selectedItems.isEmpty else { return .ignored }
-            withAnimation { appState.removeSelected() }
-            return .handled
-        }
-        // Left/Right arrows step the filmstrip selection — same action as
-        // the ⌘[/⌘] menu commands, scoped to canvas focus so text fields in
-        // the inspector keep their caret movement.
-        if press.key == .leftArrow, press.modifiers.isEmpty {
-            navigateFilmstrip(forward: false)
-            return .handled
-        }
-        if press.key == .rightArrow, press.modifiers.isEmpty {
-            navigateFilmstrip(forward: true)
-            return .handled
-        }
+        // ⌫ / ⌦ (remove selected photos) and ←/→ (step selection) are NOT
+        // handled here: they must work regardless of which view has focus, so
+        // they live in FilmstripKeyboardMonitor (window-scoped NSEvent
+        // monitor). ⌘⌫ (Delete All) is a menu command behind a confirmation.
         guard press.modifiers.contains(.command) else { return .ignored }
         switch press.characters {
         case "+", "=":
