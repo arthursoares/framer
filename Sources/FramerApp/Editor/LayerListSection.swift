@@ -77,95 +77,21 @@ struct LayerListSection: View {
     }
 
     private var addLayerMenu: some View {
+        // Driven by the shared `LayerCatalog` (FramerCore) — the same
+        // grouped list the iOS app shows. Every entry builds its layer with
+        // default parameters; `.shader` / `.gpuEffect` entries are pre-scoped
+        // to one style/kind so each reads as its own first-class filter.
         Menu {
-            Button {
-                addLayer(.aspectRatio(AspectRatioLayerParams()))
-            } label: {
-                Label("Aspect Ratio", systemImage: "crop")
-            }
-            Button {
-                addLayer(.border(BorderLayerParams()))
-            } label: {
-                Label("Border", systemImage: "square.dashed")
-            }
-            Button {
-                addLayer(.padding(PaddingLayerParams()))
-            } label: {
-                Label("Padding", systemImage: "arrow.up.left.and.arrow.down.right")
-            }
-            Button {
-                addLayer(.canvas(CanvasLayerParams()))
-            } label: {
-                Label("Canvas", systemImage: "rectangle.on.rectangle")
-            }
-            Button {
-                addLayer(.resize(ResizeLayerParams()))
-            } label: {
-                Label("Resize", systemImage: "arrow.down.right.and.arrow.up.left")
-            }
-            Button {
-                addLayer(.orientation(OrientationLayerParams()))
-            } label: {
-                Label("Orientation", systemImage: "rotate.right")
-            }
-            Button {
-                addLayer(.caption(CaptionLayerParams()))
-            } label: {
-                Label("Caption", systemImage: "textformat")
-            }
-            Button {
-                addLayer(.dither(DitherLayerParams()))
-            } label: {
-                Label("Dither", systemImage: "circle.dotted")
-            }
-            Divider()
-            Button {
-                addLayer(.overlay(OverlayLayerParams(kind: .frame)))
-            } label: {
-                Label("Frame Overlay", systemImage: "photo.artframe")
-            }
-            Button {
-                addLayer(.overlay(OverlayLayerParams(kind: .dust)))
-            } label: {
-                Label("Dust & Scratches", systemImage: "sparkles")
-            }
-            Button {
-                addLayer(.overlay(OverlayLayerParams(kind: .lightLeak)))
-            } label: {
-                Label("Light Leak", systemImage: "sun.max.trianglebadge.exclamationmark")
-            }
-            Button {
-                addLayer(.overlay(OverlayLayerParams(kind: .wetPlate)))
-            } label: {
-                Label("Wet Plate", systemImage: "drop.halffull")
-            }
-            Divider()
-            Button {
-                addLayer(.lut(LUTLayerParams()))
-            } label: {
-                Label("LUT", systemImage: "photo.artframe")
-            }
-            // One menu entry per shader style. Each constructs a `.shader`
-            // layer pre-scoped to that specific style with its default
-            // parameters. Mirrors the `GPUEffectKind` pattern below so
-            // shaders feel like first-class filters (ASCII, Kuwahara, CRT,
-            // …) rather than being tucked under a single umbrella "+
-            // Shader" button that asks the user to pick a style afterward.
-            ForEach(ShaderStyle.allCases, id: \.self) { style in
-                Button { addLayer(style.makeDefaultLayer()) } label: {
-                    Label(style.label, systemImage: style.menuIcon)
-                }
-            }
-            Divider()
-            // One menu entry per user-facing GPU-effect variant. Each
-            // constructs a .gpuEffect layer pre-scoped to that specific kind
-            // with sensible default parameters — so "+ Dots" feels like its
-            // own layer type even though the underlying data model is still
-            // the shared .gpuEffect case. Avoids the confusion of a single
-            // "+ GPU Effect" umbrella that then asks users to pick a variant.
-            ForEach(GPUEffectKind.userFacingCases, id: \.self) { kind in
-                Button { addLayer(kind.makeDefaultLayer()) } label: {
-                    Label(kind.label, systemImage: kind.menuIcon)
+            ForEach(LayerCatalog.groupedEntries, id: \.group) { section in
+                Menu {
+                    ForEach(section.entries) { entry in
+                        Button { addLayer(entry.makeLayer()) } label: {
+                            Label(entry.title, systemImage: entry.systemImage)
+                        }
+                        .help(entry.summary)
+                    }
+                } label: {
+                    Label(section.group.title, systemImage: section.group.systemImage)
                 }
             }
         } label: {
