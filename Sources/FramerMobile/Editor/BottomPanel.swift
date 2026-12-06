@@ -25,6 +25,9 @@ struct BottomPanel: View {
             case .layers:
                 LayerStrip()
                     .padding(.vertical, 12)
+            case .output:
+                OutputControls()
+                    .padding(.vertical, 12)
             }
         }
         .background(Color.surface1.ignoresSafeArea(.container, edges: .bottom))
@@ -45,6 +48,11 @@ struct BottomModeTabs: View {
                 title: "Layers",
                 isSelected: selection == .layers,
                 action: { selection = .layers }
+            )
+            MobileModeTabButton(
+                title: "Output",
+                isSelected: selection == .output,
+                action: { selection = .output }
             )
         }
     }

@@ -10,6 +10,7 @@ struct PresetOperationAlert: Identifiable {
 enum BottomTab {
     case presets
     case layers
+    case output
 }
 
 @MainActor
