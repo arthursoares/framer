@@ -25,6 +25,10 @@ extension Color {
     // Functional
     static let success = Color(red: 94/255, green: 159/255, blue: 109/255)  // #5E9F6D
     static let error = Color(red: 199/255, green: 93/255, blue: 93/255)     // #C75D5D
+    /// Error *text*: lighter than `error` so small copy clears WCAG 4.5:1.
+    /// `error` is only 4.26:1 on surface2; `errorText` is 5.98:1 on surface2
+    /// and ≥4.92:1 on every app surface (surface0–4). Icons/fills keep `error`.
+    static let errorText = Color(red: 224/255, green: 122/255, blue: 122/255) // #E07A7A
 
     // Border
     static let borderDefault = Color.white.opacity(0.06)

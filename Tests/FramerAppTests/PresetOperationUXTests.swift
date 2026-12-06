@@ -102,6 +102,45 @@ final class PresetOperationUXTests: XCTestCase {
         XCTAssertEqual(state.presetOperationAlert?.message, "Imported 1 preset. 1 preset couldn’t be imported.")
     }
 
+    func test_revertToAppliedPresetDiscardsEditsAndClearsModifiedState() {
+        let state = AppState(presetStore: failingStore(), initializeDefaults: false)
+        let preset = Preset(name: "Look", config: .default)
+        state.activePresetName = preset.name
+        state.appliedPresetConfig = preset.config
+        state.currentConfig = preset.config
+        state.currentConfig.padding = 999
+        XCTAssertTrue(state.isPresetModified)
+
+        state.revertToAppliedPreset()
+
+        XCTAssertEqual(state.currentConfig, preset.config)
+        XCTAssertFalse(state.isPresetModified)
+        XCTAssertEqual(state.activePresetName, preset.name)
+    }
+
+    func test_revertToAppliedPresetIsNoOpWithoutActivePreset() {
+        let state = AppState(presetStore: failingStore(), initializeDefaults: false)
+        state.currentConfig.padding = 999
+        state.revertToAppliedPreset()
+        XCTAssertEqual(state.currentConfig.padding, 999)
+    }
+
+    func test_thumbnailCacheTracksFailureUntilRenderSucceedsOrKeyResets() {
+        let cache = PresetThumbnailCache()
+        let id = UUID()
+        XCTAssertFalse(cache.hasFailed(presetID: id))
+
+        cache.markFailed(presetID: id)
+        XCTAssertTrue(cache.hasFailed(presetID: id))
+
+        cache.store(NSImage(size: NSSize(width: 1, height: 1)), for: id)
+        XCTAssertFalse(cache.hasFailed(presetID: id))
+
+        cache.markFailed(presetID: id)
+        cache.resetKey(PresetPreviewRenderKey(photoID: nil, photoRotation: nil, presets: []))
+        XCTAssertFalse(cache.hasFailed(presetID: id))
+    }
+
     private func failingStore() -> PresetStore {
         PresetStore(directory: FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString)

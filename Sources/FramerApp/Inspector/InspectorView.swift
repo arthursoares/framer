@@ -79,6 +79,7 @@ struct InspectorView: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Clear active preset")
+            .help("Clear active preset")
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 7)

@@ -145,12 +145,10 @@ public actor FrameProcessor {
 
     // MARK: - Helpers
 
+    /// Decodes the user's photo upright (EXIF orientation baked in). User
+    /// rotation is applied afterwards by the callers.
     private func loadImage(from url: URL) throws -> CGImage {
-        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-              let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
-            throw FramerError.invalidImage(url)
-        }
-        return image
+        try OrientedImageLoader.loadUpright(from: url)
     }
 
     private func applyConfiguredLayers(

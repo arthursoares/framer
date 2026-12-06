@@ -52,6 +52,7 @@ struct CanvasView: View {
         .focusable()
         .focused($isFocused)
         .focusEffectDisabled()
+        .background { FilmstripKeyboardMonitorView(appState: appState) }
         .onReceive(NotificationCenter.default.publisher(for: .framerOpenPhotos)) { _ in openFilePicker() }
         .onReceive(NotificationCenter.default.publisher(for: .framerSelectAll)) { _ in
             appState.selectedItems = Set(appState.library.map(\.id))
@@ -87,39 +88,23 @@ struct CanvasView: View {
             showOriginal.toggle()
             return .handled
         }
-        // Backspace removes the selected photo(s). Handled here (scoped to
-        // canvas focus) rather than as a menu key equivalent, so it never
-        // steals Backspace from text fields in the inspector. ⌘⌫ (Delete All)
-        // is a separate menu command routed through a confirmation alert.
-        if press.key == .delete, !press.modifiers.contains(.command) {
-            guard !appState.selectedItems.isEmpty else { return .ignored }
-            withAnimation { appState.removeSelected() }
-            return .handled
-        }
-        // Left/Right arrows step the filmstrip selection — same action as
-        // the ⌘[/⌘] menu commands, scoped to canvas focus so text fields in
-        // the inspector keep their caret movement.
-        if press.key == .leftArrow, press.modifiers.isEmpty {
-            navigateFilmstrip(forward: false)
-            return .handled
-        }
-        if press.key == .rightArrow, press.modifiers.isEmpty {
-            navigateFilmstrip(forward: true)
-            return .handled
-        }
+        // ⌫ / ⌦ (remove selected photos) and ←/→ (step selection) are NOT
+        // handled here: they must work regardless of which view has focus, so
+        // they live in FilmstripKeyboardMonitor (window-scoped NSEvent
+        // monitor). ⌘⌫ (Delete All) is a menu command behind a confirmation.
         guard press.modifiers.contains(.command) else { return .ignored }
         switch press.characters {
         case "+", "=":
-            withAnimation(.easeOut(duration: 0.15)) { zoomState.zoomIn() }
+            Motion.withAnimation(.easeOut(duration: 0.15)) { zoomState.zoomIn() }
             return .handled
         case "-":
-            withAnimation(.easeOut(duration: 0.15)) { zoomState.zoomOut() }
+            Motion.withAnimation(.easeOut(duration: 0.15)) { zoomState.zoomOut() }
             return .handled
         case "0":
-            withAnimation(.easeInOut(duration: 0.25)) { zoomState.fitToWindow() }
+            Motion.withAnimation(.easeInOut(duration: 0.25)) { zoomState.fitToWindow() }
             return .handled
         case "1":
-            withAnimation(.easeInOut(duration: 0.25)) { zoomState.actualPixels() }
+            Motion.withAnimation(.easeInOut(duration: 0.25)) { zoomState.actualPixels() }
             return .handled
         default:
             return .ignored
@@ -164,19 +149,38 @@ struct CanvasView: View {
         )
     }
 
+    /// SwiftUI can't inspect file names while hovering, so unsupported drops
+    /// are rejected here (only drags carrying no file URLs) and otherwise
+    /// reported via the import banner once the files are resolved.
     private func handleDrop(providers: [NSItemProvider]) -> Bool {
-        for provider in providers {
+        let fileProviders = providers.filter {
+            $0.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier)
+        }
+        guard !fileProviders.isEmpty else { return false }
+
+        let collector = DroppedURLCollector(count: fileProviders.count)
+        let group = DispatchGroup()
+        for (index, provider) in fileProviders.enumerated() {
+            group.enter()
             provider.loadItem(forTypeIdentifier: UTType.fileURL.identifier) { item, _ in
-                if let data = item as? Data,
-                   let url = URL(dataRepresentation: data, relativeTo: nil) {
-                    let didAccess = url.startAccessingSecurityScopedResource()
-                    DispatchQueue.main.async {
-                        appState.addPhotos(from: [url])
-                        if didAccess {
-                            url.stopAccessingSecurityScopedResource()
-                        }
-                    }
+                defer { group.leave() }
+                var url: URL?
+                if let data = item as? Data {
+                    url = URL(dataRepresentation: data, relativeTo: nil)
+                } else if let direct = item as? URL {
+                    url = direct
                 }
+                guard let url else { return }
+                let didAccess = url.startAccessingSecurityScopedResource()
+                collector.set(url, didAccess: didAccess, at: index)
+            }
+        }
+        // Add everything in one go so a multi-file drop yields one summary.
+        group.notify(queue: .main) {
+            let resolved = collector.resolved()
+            appState.addPhotos(from: resolved.urls, unreadableCount: resolved.failedCount)
+            for url in resolved.scoped {
+                url.stopAccessingSecurityScopedResource()
             }
         }
         return true
@@ -218,6 +222,7 @@ struct CanvasView: View {
             retainedPreviewProgress
             zoomOverlay
             errorOverlay
+            importNoticeOverlay
 
             if isDropTargeted {
                 RoundedRectangle(cornerRadius: CornerRadius.lg)
@@ -299,10 +304,29 @@ struct CanvasView: View {
                         .buttonStyle(.bordered)
                 }
                 .font(AppFont.body(11))
-                .foregroundStyle(Color.error)
+                .foregroundStyle(Color.errorText)
                 .padding(8)
                 .background(Color.surface2, in: RoundedRectangle(cornerRadius: CornerRadius.md))
                 .padding()
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var importNoticeOverlay: some View {
+        if let notice = appState.importNotice {
+            VStack {
+                ImportNoticeBanner(summary: notice.summary) {
+                    appState.importNotice = nil
+                }
+                Spacer()
+            }
+            // Restarts whenever a new import lands; issues linger a little longer.
+            .task(id: notice.id) {
+                AccessibilityNotification.Announcement(notice.summary.message).post()
+                try? await Task.sleep(for: .seconds(notice.summary.hasIssues ? 8 : 4))
+                guard !Task.isCancelled else { return }
+                if appState.importNotice?.id == notice.id { appState.importNotice = nil }
             }
         }
     }
@@ -393,7 +417,7 @@ struct CanvasView: View {
                 .gesture(panGesture(viewSize: size))
                 .gesture(magnifyGesture(viewSize: size))
                 .onTapGesture(count: 2) {
-                    withAnimation(.easeInOut(duration: 0.25)) {
+                    Motion.withAnimation(.easeInOut(duration: 0.25)) {
                         zoomState.toggleFitActual()
                     }
                 }
@@ -437,12 +461,12 @@ struct CanvasView: View {
                     ZoomIndicator(
                         zoomState: zoomState,
                         onFit: {
-                            withAnimation(.easeInOut(duration: 0.25)) {
+                            Motion.withAnimation(.easeInOut(duration: 0.25)) {
                                 zoomState.fitToWindow()
                             }
                         },
                         onToggle: {
-                            withAnimation(.easeInOut(duration: 0.25)) {
+                            Motion.withAnimation(.easeInOut(duration: 0.25)) {
                                 zoomState.toggleFitActual()
                             }
                         }
@@ -515,7 +539,7 @@ struct CanvasView: View {
             let delta = event.scrollingDeltaY
             guard abs(delta) > 0.5 else { return event }
             let factor: CGFloat = delta > 0 ? 1.05 : 0.95
-            withAnimation(.easeOut(duration: 0.1)) {
+            Motion.withAnimation(.easeOut(duration: 0.1)) {
                 zoomState.zoom(by: factor, anchor: mouseLocationInViewport, viewSize: viewportSize)
             }
             return event // pass through so other UI can still scroll
@@ -527,6 +551,59 @@ struct CanvasView: View {
             NSEvent.removeMonitor(monitor)
             scrollMonitor = nil
         }
+    }
+}
+
+// MARK: - Dropped URL collection
+
+/// Gathers URLs resolved concurrently by `NSItemProvider` callbacks, keeping
+/// drop order and remembering which ones hold a security-scoped access.
+private final class DroppedURLCollector: @unchecked Sendable {
+    private let lock = NSLock()
+    private var urls: [URL?]
+    private var scoped: [URL] = []
+
+    init(count: Int) { urls = Array(repeating: nil, count: count) }
+
+    func set(_ url: URL, didAccess: Bool, at index: Int) {
+        lock.lock(); defer { lock.unlock() }
+        urls[index] = url
+        if didAccess { scoped.append(url) }
+    }
+
+    func resolved() -> (urls: [URL], failedCount: Int, scoped: [URL]) {
+        lock.lock(); defer { lock.unlock() }
+        let found = urls.compactMap { $0 }
+        return (found, urls.count - found.count, scoped)
+    }
+}
+
+// MARK: - Import banner
+
+/// Transient, non-modal summary of the last import ("Added 12 · 3 RAW files skipped").
+struct ImportNoticeBanner: View {
+    let summary: PhotoImportSummary
+    let dismiss: () -> Void
+
+    var body: some View {
+        HStack(spacing: Spacing.sm) {
+            Image(systemName: summary.hasIssues ? "exclamationmark.triangle" : "checkmark.circle")
+                .foregroundStyle(summary.hasIssues ? Color.accent : Color.success)
+            Text(summary.message)
+                .font(AppFont.body(11))
+                .foregroundStyle(Color.text1)
+                .lineLimit(2)
+        }
+        .padding(.horizontal, Spacing.md)
+        .padding(.vertical, Spacing.sm)
+        .background(Color.surface2, in: Capsule())
+        .overlay(Capsule().stroke(Color.borderActive, lineWidth: 1))
+        .padding()
+        .onTapGesture(perform: dismiss)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(summary.message)
+        .accessibilityHint("Click to dismiss")
+        .accessibilityAddTraits(.isButton)
     }
 }
 
@@ -546,6 +623,7 @@ struct BeforeAfterToggle: View {
         }
         .background(.ultraThinMaterial, in: Capsule())
         .overlay(Capsule().stroke(Color.white.opacity(0.07), lineWidth: 1))
+        .help("Toggle Before/After (Space)")
     }
 
     private func toggleButton(_ label: String, isActive: Bool, action: @escaping () -> Void) -> some View {
@@ -559,5 +637,6 @@ struct BeforeAfterToggle: View {
                 .background(isActive ? Color.white.opacity(0.1) : .clear, in: Capsule())
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(isActive ? .isSelected : [])
     }
 }

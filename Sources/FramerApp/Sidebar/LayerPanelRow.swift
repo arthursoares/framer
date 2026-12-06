@@ -160,7 +160,7 @@ struct LayerPanelRow: View {
                 // never shifts the row; the context menu and VoiceOver action
                 // cover non-pointer use.
                 .opacity(isHovering || isDeleteFocused ? 1 : 0)
-                .animation(LayerPanelRowLayout.hoverAnimation, value: isHovering)
+                .motion(LayerPanelRowLayout.hoverAnimation, value: isHovering)
                 .padding(.leading, LayerPanelRowLayout.deleteLeadingGap)
                 .help("Delete layer (⌘Z to undo)")
                 .accessibilityLabel("Delete layer")
@@ -280,7 +280,7 @@ struct LayerPanelRow: View {
     }
 
     private func toggleExpanded() {
-        withAnimation(LayerPanelRowLayout.expandAnimation) {
+        Motion.withAnimation(LayerPanelRowLayout.expandAnimation) {
             isExpanded.toggle()
         }
     }

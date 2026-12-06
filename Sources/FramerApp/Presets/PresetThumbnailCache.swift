@@ -17,18 +17,31 @@ import FramerCore
 final class PresetThumbnailCache {
     private(set) var thumbnails: [UUID: NSImage] = [:]
     private(set) var key: PresetPreviewRenderKey?
+    /// Presets whose preview render threw under the current key. Lets a card
+    /// show an error glyph instead of looking like it is still loading.
+    private(set) var failedPresetIDs: Set<UUID> = []
 
     func store(_ image: NSImage, for presetID: UUID) {
         thumbnails[presetID] = image
+        failedPresetIDs.remove(presetID)
+    }
+
+    func markFailed(presetID: UUID) {
+        failedPresetIDs.insert(presetID)
     }
 
     func thumbnail(for presetID: UUID) -> NSImage? {
         thumbnails[presetID]
     }
 
+    func hasFailed(presetID: UUID) -> Bool {
+        failedPresetIDs.contains(presetID)
+    }
+
     /// Drop the thumbnail for a specific preset (e.g. after a Delete action).
     func remove(presetID: UUID) {
         thumbnails.removeValue(forKey: presetID)
+        failedPresetIDs.remove(presetID)
     }
 
     /// Drop every thumbnail and adopt a new render key. Call when the
@@ -36,6 +49,7 @@ final class PresetThumbnailCache {
     /// previews don't survive a re-render cycle.
     func resetKey(_ newKey: PresetPreviewRenderKey) {
         thumbnails.removeAll()
+        failedPresetIDs.removeAll()
         key = newKey
     }
 }
