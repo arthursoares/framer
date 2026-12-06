@@ -85,11 +85,7 @@ struct BenchmarkCommand: ParsableCommand {
         }
 
         private func loadImage(from url: URL) throws -> CGImage {
-            guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-                  let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
-                throw FramerError.invalidImage(url)
-            }
-            return image
+            try OrientedImageLoader.loadUpright(from: url)
         }
 
         private func measure(name: String, block: () throws -> Void) throws -> BenchmarkStats {
