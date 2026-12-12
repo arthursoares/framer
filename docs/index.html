@@ -2,105 +2,311 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#111214">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0e0e10">
   <title>Framer — Give your photos a proper finish</title>
-  <meta name="description" content="An open-source photo finishing toolkit for macOS, iOS, and the command line. Build a look with film grain, frames, captions, and GPU effects.">
+  <meta name="description" content="Framer is a free, open-source photo finishing app for Mac. Stack frames, film looks, grain, captions, and GPU effects as layers, then apply the same look to a whole folder with the command-line tool.">
   <link rel="canonical" href="https://arthursoares.github.io/framer/">
   <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Framer">
   <meta property="og:title" content="Framer — Give your photos a proper finish">
-  <meta property="og:description" content="Frames, film looks, grain, and captions. A native editor and a scriptable CLI, built around the same image engine.">
+  <meta property="og:description" content="Frames, film looks, grain, and captions. A native Mac editor and a scriptable CLI, built on the same image engine.">
   <meta property="og:url" content="https://arthursoares.github.io/framer/">
-  <meta property="og:image" content="https://arthursoares.github.io/framer/media/app-macos.jpg">
+  <meta property="og:image" content="https://arthursoares.github.io/framer/media/social.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Framer, a photo finishing app for Mac.">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" type="image/png" href="media/favicon.png">
-  <link rel="preload" href="fonts/AtkinsonHyperlegibleNext-Regular.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="apple-touch-icon" href="media/favicon.png">
+  <link rel="preload" href="fonts/AtkinsonHyperlegibleNext-Bold.ttf" as="font" type="font/ttf" crossorigin>
   <link rel="stylesheet" href="css/style.css">
   <script src="js/site.js" defer></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
+
   <header class="site-header wrap">
-    <a class="wordmark" href="#" aria-label="Framer home"><span class="frame-mark" aria-hidden="true"></span>framer<span class="version">2.2.0</span></a>
-    <nav aria-label="Main navigation">
-      <a href="#workflow">The editor</a><a href="#looks">The looks</a><a href="#installation">Get Framer</a><a class="external" href="https://github.com/arthursoares/framer">GitHub <span aria-hidden="true">↗</span></a>
+    <a class="wordmark" href="./" aria-label="Framer home"><span class="frame-mark" aria-hidden="true"></span>framer<span class="version">v3.0.0</span></a>
+    <nav class="site-nav" aria-label="Main">
+      <a href="#looks">Looks</a>
+      <a href="#download">Download</a>
+      <a href="support/">Support</a>
+      <a class="nav-cta" href="https://github.com/arthursoares/framer">GitHub <span class="arrow" aria-hidden="true">↗</span></a>
     </nav>
   </header>
 
   <main id="main">
+    <!-- Hero -->
     <section class="hero wrap" aria-labelledby="hero-title">
-      <div class="hero-copy">
-        <p class="eyebrow"><span class="status-dot" aria-hidden="true"></span>Open-source photo finishing</p>
-        <h1 id="hero-title">Give your photos<br>a proper <em>finish.</em></h1>
-        <p class="intro">The frame. The grain. That last bit of character.<br class="desktop-break"> Make it yours with a native photo editor and a CLI for the whole batch.</p>
-        <div class="actions">
-          <a class="button primary" href="https://github.com/arthursoares/framer/releases/download/v2.2.0/framer-v2.2.0-macos-arm64.tar.gz">Download CLI <span aria-hidden="true">↓</span></a>
-          <a class="button secondary" href="#source-build">Build the app <span aria-hidden="true">↗</span></a>
+      <div class="hero-head">
+        <div class="hero-title">
+          <p class="eyebrow reveal reveal-1"><span class="status-dot" aria-hidden="true"></span>Photo finishing for Mac · v3.0.0</p>
+          <h1 id="hero-title" class="reveal reveal-2">Give your photos a proper <em>finish.</em></h1>
         </div>
-        <p class="availability">CLI for Apple Silicon · macOS 14+<br>macOS and iOS apps available as source builds</p>
+        <div class="hero-aside reveal reveal-3">
+          <p class="intro">Frame a photo, add film grain and captions, then save the look for a whole series. Edit on your Mac or apply a preset from the command line.</p>
+          <div class="actions">
+            <a class="button primary" href="https://github.com/arthursoares/framer/releases/download/v3.0.0/Framer-v3.0.0-macos-universal.zip">Download for Mac <span class="button-meta">334 MB</span></a>
+            <a class="button secondary" href="#looks">See the looks <span class="arrow" aria-hidden="true">↓</span></a>
+          </div>
+          <p class="availability">Free and open source. macOS 14 or later, Apple Silicon and Intel. The app isn’t notarized, so the first launch needs one extra step — <a href="#download">see how to install</a>.</p>
+        </div>
       </div>
-      <figure class="app-hero">
-        <a href="media/app-macos.jpg" aria-label="View the full-resolution macOS app screenshot"><img src="media/app-macos.jpg" width="1181" height="768" alt="Framer on macOS, with a black-and-white coastal photo, Film preset, and B&W Film and Film Grain layer controls." fetchpriority="high"></a>
-        <figcaption><span><span class="status-dot" aria-hidden="true"></span>The macOS editor · v2.2.0</span><span>Real app. Real render.</span></figcaption>
+
+      <figure class="print reveal reveal-4">
+        <a class="print-frame" href="media/app-macos.jpg" aria-label="Open the full-size screenshot of Framer for Mac">
+          <img src="media/app-macos.jpg" width="1920" height="1200" fetchpriority="high" decoding="async" alt="The Framer editor on macOS showing a color photograph of a rocky sea cliff in a cream border, with sample presets, a Border layer, and Output settings in the inspector.">
+        </a>
+        <figcaption>
+          <span class="mono-label">Fig. 01 — Framer for Mac · source build</span>
+          <span class="mono-label">Actual app screenshot · sample user presets</span>
+        </figcaption>
       </figure>
+
+      <dl class="spec-strip" aria-label="Framer at a glance">
+        <div><dt>12</dt><dd>Layer types, from borders to captions</dd></div>
+        <div><dt>12</dt><dd>Shader looks, including B&amp;W Film</dd></div>
+        <div><dt>12</dt><dd>GPU effects rendered with Metal</dd></div>
+        <div><dt>16</dt><dd>Dithering algorithms</dd></div>
+        <div><dt>168</dt><dd>Bundled texture overlays</dd></div>
+      </dl>
     </section>
 
-    <section id="workflow" class="workflow section wrap" aria-labelledby="workflow-title">
-      <div class="section-heading"><p class="eyebrow">01 / A little more character</p><h2 id="workflow-title">From a photo<br>to <em>your photograph.</em></h2><p>Start with a preset. Add a layer, adjust the details, and see the finish as you go.</p></div>
-      <div class="workflow-steps">
-        <article><span class="step-number">01</span><h3>Build your look</h3><p>Stack frames, captions, color LUTs, grain, and effects. Reorder layers to change how they work together.</p></article>
-        <article><span class="step-number">02</span><h3>See the difference</h3><p>Compare the original and the finished image in the editor. Fine-tune the effect with a live preview.</p></article>
-        <article><span class="step-number">03</span><h3>Make it repeatable</h3><p>Save app presets for your next edit. Use YAML recipes and the CLI to apply a consistent finish to a folder of photos.</p></article>
+    <!-- 01 Workflow -->
+    <section id="workflow" class="section workflow wrap" aria-labelledby="workflow-title">
+      <div class="section-heading">
+        <p class="eyebrow">01 / The editor</p>
+        <h2 id="workflow-title">From a photo to <em>your photograph.</em></h2>
+        <p>Start with a preset. Add a layer, adjust the details, and see the finish as you go. Every render is one ordered stack of layers — the same in the app and on the command line.</p>
+      </div>
+      <ol class="steps">
+        <li><h3>Build your look</h3><p>Stack frames, captions, color LUTs, grain, texture overlays, and effects. Reorder layers to change how they work together.</p></li>
+        <li><h3>See the difference</h3><p>The live preview renders effects at the density your export will have. Press <kbd>Space</kbd> to flip between before and after.</p></li>
+        <li><h3>Make it repeatable</h3><p>Save presets for your next edit and export a batch from the queue. Use YAML recipes with the CLI to finish a whole folder the same way.</p></li>
+      </ol>
+    </section>
+
+    <!-- 02 Looks / comparison gallery -->
+    <section id="looks" class="section wrap" aria-labelledby="looks-title">
+      <div class="section-heading split">
+        <div>
+          <p class="eyebrow">02 / In the darkroom</p>
+          <h2 id="looks-title">Same photo. <em>Different feeling.</em></h2>
+        </div>
+        <p>Drag across the image to compare the original with Framer’s finish. Pick a look to switch photos — every finish comes with the recipe that made it.</p>
+      </div>
+
+      <div class="viewer" data-viewer>
+        <figure class="stage">
+          <div class="comparison" id="comparison" style="--split: 50%">
+            <img class="comparison-before" src="media/coast-original.jpg" width="1600" height="1066" loading="lazy" decoding="async" alt="Original photograph of a rocky coastline under a cloudy sky, in muted natural colors.">
+            <div class="comparison-after"><img class="comparison-finish" src="media/coast-film.jpg" width="1600" height="1066" loading="lazy" decoding="async" alt="The same coastline finished by Framer in black and white, with film grain and a rough dark border."></div>
+            <span class="image-label label-after">Framer finish</span>
+            <span class="image-label label-before">Original</span>
+            <span class="comparison-line" aria-hidden="true"><span>↔</span></span>
+          </div>
+          <div class="comparison-controls" hidden>
+            <label for="comparison-range">Finish revealed <output id="comparison-value" for="comparison-range">50%</output></label>
+            <input id="comparison-range" type="range" min="0" max="100" step="1" value="50" aria-controls="comparison" aria-describedby="comparison-hint">
+            <p id="comparison-hint">Drag the photo or the slider, or use the arrow keys.</p>
+          </div>
+        </figure>
+
+        <div class="viewer-side">
+          <p class="sr-only" id="looks-list-label">Looks</p>
+          <ul class="look-list" aria-labelledby="looks-list-label">
+            <li class="look-item is-active" data-before="media/coast-original.jpg" data-before-alt="Original photograph of a rocky coastline under a cloudy sky, in muted natural colors." data-after="media/coast-film.jpg" data-after-alt="The same coastline finished by Framer in black and white, with film grain and a rough dark border." data-width="1600" data-height="1066">
+              <a class="look-pick" href="media/coast-film.jpg">
+                <img src="media/coast-film.jpg" width="1600" height="1066" loading="lazy" decoding="async" alt="">
+                <span><span class="eyebrow">B&amp;W Film · Grain · Border</span><span class="look-title">Coastal film study</span></span>
+              </a>
+              <div class="look-body">
+                <p>A monochrome film response modeled on Kodak Tri-X 400, measured film grain, and a rough dark border. Three layers, one finished print.</p>
+                <ul class="recipe-chain" aria-label="Layers in this recipe"><li>Resize 1600</li><li>B&amp;W Film · Tri-X 400</li><li>Film Grain</li><li>Rough Border</li></ul>
+                <p class="look-links"><a href="media/coast-original.jpg">Original <span aria-hidden="true">↗</span></a><a href="media/coast-film.jpg">Finish <span aria-hidden="true">↗</span></a><a href="media/recipes/coast-film.yaml" download>Recipe .yaml <span aria-hidden="true">↓</span></a></p>
+              </div>
+            </li>
+            <li class="look-item" data-before="media/coast-original.jpg" data-before-alt="Original photograph of a rocky coastline under a cloudy sky, in muted natural colors." data-after="media/coast-color.jpg" data-after-alt="The same coastline with a faded, warm color treatment from Framer's Distant Past shader." data-width="1600" data-height="1066">
+              <a class="look-pick" href="media/coast-color.jpg">
+                <img src="media/coast-color.jpg" width="1600" height="1066" loading="lazy" decoding="async" alt="">
+                <span><span class="eyebrow">Shader · Distant Past</span><span class="look-title">A softer memory</span></span>
+              </a>
+              <div class="look-body">
+                <p>Muted color, a gentle fade, and a little grain — a warmer, quieter take on the same coast.</p>
+                <ul class="recipe-chain" aria-label="Layers in this recipe"><li>Resize 1600</li><li>Distant Past</li></ul>
+                <p class="look-links"><a href="media/coast-original.jpg">Original <span aria-hidden="true">↗</span></a><a href="media/coast-color.jpg">Finish <span aria-hidden="true">↗</span></a><a href="media/recipes/coast-color.yaml" download>Recipe .yaml <span aria-hidden="true">↓</span></a></p>
+              </div>
+            </li>
+            <li class="look-item" data-before="media/architecture-original.jpg" data-before-alt="Original photograph of an ochre modernist facade with recessed windows and concrete planes in late sunlight." data-after="media/architecture-halftone.jpg" data-after-alt="The same facade turned into a fine colored halftone dot pattern by Framer." data-width="1200" data-height="800">
+              <a class="look-pick" href="media/architecture-halftone.jpg">
+                <img src="media/architecture-halftone.jpg" width="1200" height="800" loading="lazy" decoding="async" alt="">
+                <span><span class="eyebrow">Shader · Color halftone</span><span class="look-title">Made of dots</span></span>
+              </a>
+              <div class="look-body">
+                <p>Light, shadow, and color become a print-like field of halftone dots, while the facade’s geometry holds.</p>
+                <ul class="recipe-chain" aria-label="Layers in this recipe"><li>Resize 1200</li><li>Halftone · color</li></ul>
+                <p class="look-links"><a href="media/architecture-original.jpg">Original <span aria-hidden="true">↗</span></a><a href="media/architecture-halftone.jpg">Finish <span aria-hidden="true">↗</span></a><a href="media/recipes/architecture-halftone.yaml" download>Recipe .yaml <span aria-hidden="true">↓</span></a></p>
+              </div>
+            </li>
+            <li class="look-item" data-before="media/architecture-original.jpg" data-before-alt="Original photograph of an ochre modernist facade with recessed windows and concrete planes in late sunlight." data-after="media/architecture-ascii.jpg" data-after-alt="The same facade rebuilt from colored ASCII characters by Framer." data-width="1200" data-height="800">
+              <a class="look-pick" href="media/architecture-ascii.jpg">
+                <img src="media/architecture-ascii.jpg" width="1200" height="800" loading="lazy" decoding="async" alt="">
+                <span><span class="eyebrow">Shader · Color ASCII</span><span class="look-title">A different language</span></span>
+              </a>
+              <div class="look-body">
+                <p>The image is rebuilt from characters in an amber-to-slate gradient, keeping the geometry underneath.</p>
+                <ul class="recipe-chain" aria-label="Layers in this recipe"><li>Resize 1200</li><li>ASCII · gradient</li></ul>
+                <p class="look-links"><a href="media/architecture-original.jpg">Original <span aria-hidden="true">↗</span></a><a href="media/architecture-ascii.jpg">Finish <span aria-hidden="true">↗</span></a><a href="media/recipes/architecture-ascii.yaml" download>Recipe .yaml <span aria-hidden="true">↓</span></a></p>
+              </div>
+            </li>
+          </ul>
+          <div class="look-detail" data-look-detail hidden></div>
+        </div>
+      </div>
+
+      <p class="gallery-note">The demo photographs were generated for this site and don’t show real places. Each finish was rendered with the Framer CLI (v2.2.0) from the recipe beside it. <a href="licenses/#site-media">About the images</a></p>
+    </section>
+
+    <!-- 03 Platforms -->
+    <section id="platforms" class="section wrap" aria-labelledby="platforms-title">
+      <div class="platforms">
+        <div>
+          <p class="eyebrow">03 / At your desk</p>
+          <h2 id="platforms-title">A native home for your <em>next edit.</em></h2>
+          <p class="lede">Open a photo or a whole folder, shape a look in the layer inspector, and send the batch to the export queue. Everything is processed on your Mac.</p>
+          <ul class="feature-list">
+            <li><strong>Frames &amp; captions</strong>Solid, gradient, Instagram 4:5, and 10×15 print formats, with EXIF-based caption templates.</li>
+            <li><strong>Film &amp; color</strong>B&amp;W Film with 30 response profiles, film grain, <code>.cube</code> LUTs, and texture overlays.</li>
+            <li><strong>Effects on the GPU</strong>Dithering, halftone, ASCII, pixel sort, VHS, and more, rendered with Metal.</li>
+            <li><strong>Presets &amp; batches</strong>Presets with thumbnails, a concurrent export queue, and an option to strip EXIF metadata.</li>
+          </ul>
+        </div>
+
+        <aside class="ios-card" aria-labelledby="ios-title">
+          <a class="phone" href="media/app-ios.png" aria-label="Open the full-size screenshot of Framer for iPhone">
+            <img src="media/app-ios.png" width="1206" height="2622" loading="lazy" decoding="async" alt="Framer's in-development iPhone editor showing the coast photograph in a white border, Before and After controls, and a layer list with Border, Padding, and Caption.">
+          </a>
+          <div>
+            <span class="badge"><span class="status-dot" aria-hidden="true"></span>In development</span>
+            <h3 id="ios-title">Framer for iPhone</h3>
+            <p>The same image engine in an interface made for touch. The iOS app is still in development and isn’t on the App Store.</p>
+            <p>Curious? Build it from source with Xcode for iOS 17 or later — <a href="#source-build">see the steps</a>.</p>
+            <p class="mono-label">Simulator screenshot · source build</p>
+          </div>
+        </aside>
       </div>
     </section>
 
-    <section id="looks" class="looks section wrap" aria-labelledby="looks-title">
-      <div class="section-heading horizontal"><div><p class="eyebrow">02 / In the darkroom</p><h2 id="looks-title">Same photo.<br><em>Different feeling.</em></h2></div><p>A monochrome film response, textured grain, and a rough border. Three layers, one finished image.</p></div>
-      <figure class="comparison-figure">
-        <div class="comparison" id="film-comparison" style="--split: 50%">
-          <img src="media/coast-original.jpg" width="1600" height="1066" loading="lazy" alt="Original generated photograph of a rocky coastline under a cloudy sky, in muted natural colors.">
-          <div class="comparison-after"><img src="media/coast-film.jpg" width="1600" height="1066" loading="lazy" alt="The same coastline rendered by Framer with a black-and-white film response, grain, and a rough dark border."></div>
-          <span class="image-label label-after">Framer finish</span><span class="image-label label-before">Original</span><span class="comparison-line" aria-hidden="true"><span>↔</span></span>
-        </div>
-        <div class="comparison-controls" hidden>
-          <label for="comparison-range">Compare the finish <span id="comparison-value">50%</span></label>
-          <input id="comparison-range" type="range" min="0" max="100" value="50" aria-controls="film-comparison" aria-describedby="comparison-hint">
-          <p id="comparison-hint">Drag the slider, or use the arrow keys.</p>
-        </div>
-        <figcaption class="comparison-caption"><div><h3>The coastal film study</h3><p>B&W Film / Kodak Tri-X 400 response · Film Grain · Rough Border</p></div><div class="text-links"><a href="media/coast-original.jpg">View original <span aria-hidden="true">↗</span></a><a href="media/coast-film.jpg">View finish <span aria-hidden="true">↗</span></a><a href="media/recipes/coast-film.yaml" download>Get the recipe <span aria-hidden="true">↓</span></a></div></figcaption>
-      </figure>
-      <div class="look-grid">
-        <article class="look-card"><a href="media/coast-color.jpg"><img src="media/coast-color.jpg" width="1600" height="1066" loading="lazy" alt="Coastline with a faded, warm color treatment rendered using Framer's Distant Past shader."></a><div class="look-description"><p class="eyebrow">Color / Distant Past</p><h3>A softer memory</h3><p>Muted color and a faded warmth for a different take on the same coast.</p><a href="media/recipes/coast-color.yaml" download>Get the recipe <span aria-hidden="true">↓</span></a></div></article>
-        <article class="look-card"><a href="media/architecture-halftone.jpg"><img src="media/architecture-halftone.jpg" width="1200" height="800" loading="lazy" alt="Ochre architectural facade transformed into a fine colored halftone dot pattern by Framer."></a><div class="look-description"><p class="eyebrow">Shader / Color halftone</p><h3>Made of dots</h3><p>Turn light, shadow, and color into a print-like field of halftone texture.</p><a href="media/recipes/architecture-halftone.yaml" download>Get the recipe <span aria-hidden="true">↓</span></a></div></article>
-        <article class="look-card"><a href="media/architecture-ascii.jpg"><img src="media/architecture-ascii.jpg" width="1200" height="800" loading="lazy" alt="The same architectural facade rebuilt as a colored ASCII character pattern by Framer."></a><div class="look-description"><p class="eyebrow">Shader / ASCII</p><h3>A different language</h3><p>Rebuild the image from characters, keeping the geometry and color beneath.</p><a href="media/recipes/architecture-ascii.yaml" download>Get the recipe <span aria-hidden="true">↓</span></a></div></article>
+    <!-- 04 Download -->
+    <section id="download" class="section wrap" aria-labelledby="download-title">
+      <div class="section-heading" id="installation">
+        <p class="eyebrow">04 / Get Framer</p>
+        <h2 id="download-title">Make something <em>yours.</em></h2>
+        <p>Framer is free and open source under the MIT license. Download the Mac app, add the CLI for batch work, or build everything from source.</p>
       </div>
-      <p class="gallery-note">Every finish above was rendered with Framer v2.2.0. <a href="media/architecture-original.jpg">See the original architecture image <span aria-hidden="true">↗</span></a></p>
-    </section>
 
-    <section class="mobile-section section wrap" aria-labelledby="mobile-title">
-      <div class="mobile-copy"><p class="eyebrow">03 / At your desk. In your hand.</p><h2 id="mobile-title">A native home<br>for your <em>next edit.</em></h2><p>Browse your photo library on macOS, shape a look with the layer controls, and export a batch. On iOS, work with the same core image engine in an interface made for touch.</p><ul class="feature-list"><li>Frames and EXIF-based captions</li><li>Color LUTs, film grain, and texture overlays</li><li>Dithering, ASCII, and Metal-powered effects</li><li>Presets and before/after comparison</li></ul><a class="inline-action" href="#source-build">Build for macOS or iOS <span aria-hidden="true">↗</span></a><p class="small-note">The iOS app is in active development. Both apps currently require a source build in Xcode.</p></div>
-      <figure class="phone-figure"><a href="media/app-ios.png" aria-label="View the full-resolution iOS app screenshot"><img src="media/app-ios.png" width="1206" height="2622" loading="lazy" alt="Framer on iOS showing a framed coastal image, Before and After controls, and the editable Film preset layer stack."></a><figcaption>Framer for iOS · actual app screenshot</figcaption></figure>
-    </section>
-
-    <section id="installation" class="install section wrap" aria-labelledby="install-title">
-      <div class="section-heading"><p class="eyebrow">04 / Make something yours</p><h2 id="install-title">Get into <em>Framer.</em></h2><p>Free, open source, and built with Swift. Choose the CLI download or build the native apps from source.</p></div>
       <div class="install-grid">
-        <article class="install-card"><p class="eyebrow">Ready to run / Terminal</p><h3>Download the CLI</h3><p>The v2.2.0 package is an unsigned command-line executable for Apple Silicon Macs running macOS 14 or later.</p><div class="text-links"><a href="https://github.com/arthursoares/framer/releases/download/v2.2.0/framer-v2.2.0-macos-arm64.tar.gz">Download .tar.gz <span aria-hidden="true">↓</span></a><a href="https://github.com/arthursoares/framer/releases/download/v2.2.0/SHA256SUMS">SHA256SUMS <span aria-hidden="true">↓</span></a></div><p class="command-intro">Download both files into the same folder, then run:</p><div class="code-block"><button class="copy-button" type="button" data-copy="install-command" hidden>Copy</button><pre><code id="install-command">shasum -a 256 -c SHA256SUMS
-tar -xzf framer-v2.2.0-macos-arm64.tar.gz
-./framer --version</code></pre></div><p class="small-note">Keep <code>framer_FramerCore.bundle</code> beside the executable; it contains the shaders and ASCII atlases. Texture overlays require the source assets.</p><details><summary>If macOS quarantines the CLI</summary><p>After verifying the checksum, remove the quarantine flag from the downloaded executable and retry:</p><pre><code>xattr -d com.apple.quarantine ./framer</code></pre></details></article>
-        <article class="install-card" id="source-build"><p class="eyebrow">Build it yourself / Xcode</p><h3>The native apps</h3><p>Build for macOS 14+ or iOS 17+. You’ll need Xcode, <a href="https://git-lfs.com/">Git LFS</a>, and <a href="https://github.com/yonaskolb/XcodeGen">XcodeGen</a>.</p><div class="code-block"><button class="copy-button" type="button" data-copy="source-command" hidden>Copy</button><pre><code id="source-command">git clone https://github.com/arthursoares/framer.git
+        <article class="card feature" aria-labelledby="mac-title">
+          <div>
+            <p class="eyebrow">Recommended / Mac app</p>
+            <h3 id="mac-title">Framer for Mac</h3>
+            <p>The complete app for macOS 14 or later, on Apple Silicon and Intel. Textures, fonts, and Metal shaders are included — no source checkout needed.</p>
+            <div class="actions">
+              <a class="button primary" href="https://github.com/arthursoares/framer/releases/download/v3.0.0/Framer-v3.0.0-macos-universal.zip">Download v3.0.0 <span class="button-meta">334 MB</span></a>
+              <a class="button secondary" href="https://github.com/arthursoares/framer/releases/download/v3.0.0/Framer-v3.0.0-macos-universal.zip.sha256">Checksum <span class="arrow" aria-hidden="true">↓</span></a>
+            </div>
+            <p class="small-note">This build is ad-hoc signed. It isn’t signed with a Developer ID or notarized by Apple, and it isn’t sandboxed. Presets are saved in <code>~/Library/Application Support/Framer/presets/</code>.</p>
+          </div>
+          <div>
+            <p class="command-intro">Put both files in one folder, then verify and unpack:</p>
+            <div class="code-block" data-label="Terminal"><button class="copy-button" type="button" data-copy="mac-command" hidden>Copy</button><pre><code id="mac-command">shasum -a 256 -c Framer-v3.0.0-macos-universal.zip.sha256
+ditto -x -k Framer-v3.0.0-macos-universal.zip ./Framer-download</code></pre></div>
+            <p class="small-note">Move <code>Framer.app</code> from <code>Framer-download</code> to your Applications folder.</p>
+            <details>
+              <summary>If macOS blocks the first launch</summary>
+              <ol>
+                <li>Try to open Framer once and dismiss the warning.</li>
+                <li>Open <strong>System Settings → Privacy &amp; Security</strong> and click <strong>Open Anyway</strong>.</li>
+                <li>Confirm with <strong>Open</strong>. Only do this if you trust the download and its checksum matched.</li>
+              </ol>
+              <p>Apple explains this in <a href="https://support.apple.com/en-us/102445">Safely open apps on your Mac <span aria-hidden="true">↗</span></a>.</p>
+            </details>
+          </div>
+        </article>
+
+        <article class="card" id="cli" aria-labelledby="cli-title">
+          <p class="eyebrow">For batches / Terminal</p>
+          <h3 id="cli-title">The command-line tool</h3>
+          <p>An unsigned <code>framer</code> executable for Apple Silicon Macs on macOS 14 or later. It renders the same layer stacks as the app.</p>
+          <p class="text-links"><a href="https://github.com/arthursoares/framer/releases/download/v3.0.0/framer-v3.0.0-macos-arm64.tar.gz">framer-v3.0.0-macos-arm64.tar.gz <span aria-hidden="true">↓</span></a><a href="https://github.com/arthursoares/framer/releases/download/v3.0.0/SHA256SUMS">SHA256SUMS <span aria-hidden="true">↓</span></a></p>
+          <p class="command-intro">Download both into one folder, then run:</p>
+          <div class="code-block" data-label="Terminal"><button class="copy-button" type="button" data-copy="cli-command" hidden>Copy</button><pre><code id="cli-command">shasum -a 256 -c SHA256SUMS
+tar -xzf framer-v3.0.0-macos-arm64.tar.gz
+./framer --version</code></pre></div>
+          <p class="small-note">Keep <code>framer_FramerCore.bundle</code> next to the executable — it holds the shaders and ASCII atlases. Texture overlays need the source assets.</p>
+          <details>
+            <summary>If macOS quarantines the CLI</summary>
+            <p>After the checksum matches, remove the quarantine flag and try again:</p>
+            <pre><code>xattr -d com.apple.quarantine ./framer</code></pre>
+          </details>
+        </article>
+
+        <article class="card" id="source-build" aria-labelledby="source-title">
+          <p class="eyebrow">Build it yourself / Xcode</p>
+          <h3 id="source-title">From source</h3>
+          <p>Build the Mac app (macOS 14+) or the in-development iOS app (iOS 17+). You’ll need Xcode, <a href="https://git-lfs.com/">Git LFS</a>, and <a href="https://github.com/yonaskolb/XcodeGen">XcodeGen</a>.</p>
+          <div class="code-block" data-label="Terminal"><button class="copy-button" type="button" data-copy="source-command" hidden>Copy</button><pre><code id="source-command">git clone https://github.com/arthursoares/framer.git
 cd framer
 git lfs install
 git lfs pull
 xcodegen generate
-open Framer.xcodeproj</code></pre></div><p class="small-note">Choose the <code>Framer</code> scheme for macOS or <code>FramerMobile</code> for iOS. Select your signing team for a device build. Git LFS downloads the texture assets.</p><a class="inline-action" href="https://github.com/arthursoares/framer#installation">Read the build instructions <span aria-hidden="true">↗</span></a></article>
+open Framer.xcodeproj</code></pre></div>
+          <p class="small-note">Choose the <code>Framer</code> scheme for macOS or <code>FramerMobile</code> for iOS, and select your signing team for a device build. Git LFS downloads the texture overlays.</p>
+          <p class="text-links"><a href="https://github.com/arthursoares/framer#installation">Full build instructions <span aria-hidden="true">↗</span></a></p>
+        </article>
       </div>
-      <div class="batch-example"><div><p class="eyebrow">One look. A whole folder.</p><h3>Take the recipe with you.</h3><p>Download the <a href="media/recipes/coast-film.yaml" download>coastal film YAML recipe</a> into your CLI folder, then apply it to your own photos.</p></div><div class="code-block"><button class="copy-button" type="button" data-copy="batch-command" hidden>Copy</button><pre><code id="batch-command">./framer -i photos/ -o finished/ \
-  --config coast-film.yaml</code></pre></div></div>
-      <p class="release-note">New in v2.2.0: clearer imports, better comparison controls, and safer batch exports. <a href="https://github.com/arthursoares/framer/releases/tag/v2.2.0">Read the release notes <span aria-hidden="true">↗</span></a></p>
+
+      <div class="batch">
+        <div>
+          <p class="eyebrow">One look / a whole folder</p>
+          <h3>Take the recipe with you.</h3>
+          <p>Download the <a href="media/recipes/coast-film.yaml" download>coastal film recipe</a> into your CLI folder and apply it to your own photos. Write into a separate output folder so your originals stay untouched.</p>
+        </div>
+        <div class="code-block" data-label="Terminal"><button class="copy-button" type="button" data-copy="batch-command" hidden>Copy</button><pre><code id="batch-command">./framer -i photos/ -o finished/ \
+  --config coast-film.yaml</code></pre></div>
+      </div>
+
+      <p class="release-note"><strong>New in v3.0.0:</strong> safer exports, recoverable presets, and the complete Mac app as a release download. <a href="https://github.com/arthursoares/framer/releases/tag/v3.0.0">Read the release notes <span aria-hidden="true">↗</span></a></p>
     </section>
   </main>
-  <footer class="site-footer wrap"><div class="footer-top"><a class="wordmark" href="#"><span class="frame-mark" aria-hidden="true"></span>framer</a><p>A little character goes a long way.</p><div class="text-links"><a href="https://github.com/arthursoares/framer">Source <span aria-hidden="true">↗</span></a><a href="https://github.com/arthursoares/framer/blob/main/LICENSE">MIT license</a></div></div><p class="credits">Demo photography generated for this site; finishes rendered with Framer. App screenshots captured from v2.2.0 source builds. <a href="https://github.com/arthursoares/framer/blob/main/docs/media/README.md">Image credits &amp; recipes</a></p></footer>
-  <p id="copy-status" class="sr-only" role="status" aria-live="polite"></p>
+
+  <footer class="site-footer wrap">
+    <div class="footer-grid">
+      <div>
+        <a class="wordmark" href="./"><span class="frame-mark" aria-hidden="true"></span>framer</a>
+        <p>A little character goes a long way. Free and open source under the MIT license.</p>
+      </div>
+      <nav aria-labelledby="footer-framer">
+        <h2 id="footer-framer">Framer</h2>
+        <ul>
+          <li><a href="#download">Download</a></li>
+          <li><a href="https://github.com/arthursoares/framer/releases">Releases</a></li>
+          <li><a href="https://github.com/arthursoares/framer">Source code</a></li>
+        </ul>
+      </nav>
+      <nav aria-labelledby="footer-help">
+        <h2 id="footer-help">Help &amp; legal</h2>
+        <ul>
+          <li><a href="support/">Support</a></li>
+          <li><a href="privacy/">Privacy policy</a></li>
+          <li><a href="licenses/">Credits &amp; licenses</a></li>
+        </ul>
+      </nav>
+    </div>
+    <p class="credits">Demo photography generated for this site; finishes rendered with Framer. App screenshots are captured from source builds; the Mac presets shown are sample user presets. <a href="licenses/#site-media">Image credits</a> · <a href="https://github.com/arthursoares/framer/blob/main/LICENSE">MIT license</a></p>
+  </footer>
+
+  <p id="site-status" class="sr-only" role="status" aria-live="polite"></p>
 </body>
 </html>

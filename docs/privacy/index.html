@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0e0e10">
+  <title>Privacy policy — Framer</title>
+  <meta name="description" content="How the Framer photo apps handle your photos, metadata, and settings. Framer processes photos on your device and has no account or analytics.">
+  <link rel="canonical" href="https://arthursoares.github.io/framer/privacy/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Framer">
+  <meta property="og:title" content="Framer privacy policy">
+  <meta property="og:description" content="How the Framer photo apps handle your photos, metadata, and settings.">
+  <meta property="og:url" content="https://arthursoares.github.io/framer/privacy/">
+  <meta property="og:image" content="https://arthursoares.github.io/framer/media/social.jpg">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" type="image/png" href="../media/favicon.png">
+  <link rel="stylesheet" href="../css/style.css">
+  <script src="../js/site.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="site-header wrap">
+    <a class="wordmark" href="../" aria-label="Framer home"><span class="frame-mark" aria-hidden="true"></span>framer<span class="version">v3.0.0</span></a>
+    <nav class="site-nav" aria-label="Main">
+      <a href="../#looks">Looks</a>
+      <a href="../#download">Download</a>
+      <a href="../support/">Support</a>
+      <a class="nav-cta" href="https://github.com/arthursoares/framer">GitHub <span class="arrow" aria-hidden="true">↗</span></a>
+    </nav>
+  </header>
+
+  <main id="main">
+    <section class="page-hero wrap" aria-labelledby="page-title">
+      <p class="eyebrow">Legal</p>
+      <h1 id="page-title">Privacy policy</h1>
+      <p class="lede">Framer edits your photos on your own device. This policy explains what the Framer apps do with your photos, their metadata, and your settings — and what they don’t do.</p>
+      <div class="page-meta">
+        <span class="mono-label">Effective <time datetime="2026-12-12">12 December 2026</time></span>
+        <span class="mono-label">Framer 3.0.0 · macOS and iOS apps</span>
+      </div>
+    </section>
+
+    <div class="doc wrap">
+      <nav class="toc" aria-labelledby="toc-title">
+        <p class="mono-label" id="toc-title">On this page</p>
+        <ol>
+          <li><a href="#summary">Summary</a></li>
+          <li><a href="#scope">Who and what this covers</a></li>
+          <li><a href="#photos">Photos you open</a></li>
+          <li><a href="#metadata">Photo metadata</a></li>
+          <li><a href="#on-device">What’s stored on your device</a></li>
+          <li><a href="#exports">Exports and sharing</a></li>
+          <li><a href="#not-collected">What Framer doesn’t do</a></li>
+          <li><a href="#github">Support and this website</a></li>
+          <li><a href="#changes">Changes and questions</a></li>
+        </ol>
+      </nav>
+
+      <div class="prose">
+        <section id="summary" aria-labelledby="summary-title">
+          <h2 id="summary-title">Summary</h2>
+          <dl class="summary-grid">
+            <div><dt>On your device</dt><dd>Photos are opened, processed, and exported on your Mac or iPhone.</dd></div>
+            <div><dt>No account, no analytics</dt><dd>There’s no sign-in, and the apps contain no analytics, advertising, or tracking code.</dd></div>
+            <div><dt>Metadata is yours to keep or strip</dt><dd>Exports can carry over the original metadata, including GPS location. One setting removes it.</dd></div>
+            <div><dt>You decide where photos go</dt><dd>Framer only writes or shares a photo when you start an export or share.</dd></div>
+          </dl>
+        </section>
+
+        <section id="scope" aria-labelledby="scope-title">
+          <h2 id="scope-title">Who and what this covers</h2>
+          <p>This policy covers the Framer apps for macOS and iOS, version 3.0.0, including builds made from the source code. The iOS app is in development and isn’t distributed through the App Store.</p>
+          <p>Framer is an open-source project maintained on GitHub at <a href="https://github.com/arthursoares/framer">github.com/arthursoares/framer</a>. In this policy, “we” means the Framer project.</p>
+          <p>Downloading Framer, asking for support, and visiting this website happen on GitHub, so they’re covered by GitHub’s policies — see <a href="#github">Support and this website</a>.</p>
+        </section>
+
+        <section id="photos" aria-labelledby="photos-title">
+          <h2 id="photos-title">Photos you open</h2>
+          <p><strong>On Mac,</strong> Framer reads the photos and folders you open or drag into its window. It works from the files where they are, and exports are written as new files.</p>
+          <p><strong>On iPhone,</strong> Framer uses the system photo picker, so it receives only the photos you pick — not your whole library. It copies those photos into a temporary folder in its own app storage to edit them.</p>
+          <p>To show previews and build captions, Framer reads each photo’s image data and metadata, such as the capture date and camera settings. All processing, including the GPU effects, runs on your device.</p>
+        </section>
+
+        <section id="metadata" aria-labelledby="metadata-title">
+          <h2 id="metadata-title">Photo metadata</h2>
+          <p>By default, Framer copies the original photo’s metadata into the exported file. Depending on the photo, that can include camera and lens settings, the capture date and time, and GPS location. Framer also adds two keywords to the export: <code>framer</code> and the name of the border style.</p>
+          <p>To export without the original metadata or those keywords, turn on <strong>Strip EXIF metadata</strong>. On Mac it’s in the Output section of the inspector; on iPhone it’s on the Output tab.</p>
+          <div class="callout">
+            <p><strong>Captions are part of the picture.</strong> If you add a caption built from metadata — a date or camera details, for example — that text is drawn into the image. Stripping metadata doesn’t remove it.</p>
+          </div>
+        </section>
+
+        <section id="on-device" aria-labelledby="device-title">
+          <h2 id="device-title">What’s stored on your device</h2>
+          <p>Framer saves the things you create or choose so they’re there next time:</p>
+          <ul>
+            <li>Presets and saved color palettes</li>
+            <li>LUTs and texture overlays you import</li>
+            <li>App preferences, such as your last export folder and which panels are expanded</li>
+          </ul>
+          <p>The downloadable Mac app keeps these in <code>~/Library/Application Support/Framer/</code>, with preferences in its standard macOS preferences file. Sandboxed builds, including the iOS app, keep them inside the app’s own container.</p>
+          <p>They stay on your device until you delete them. Deleting the iOS app removes its storage. On Mac, you can remove the folder above. Your own backups, such as Time Machine or iCloud Backup, may include these files depending on your settings.</p>
+          <h3>Temporary copies</h3>
+          <p>On iPhone, Framer places some files in its temporary storage while it works: imported photos, finished photos being handed to the share sheet, and preset files you export. These stay on your device, and the system can clear them.</p>
+        </section>
+
+        <section id="exports" aria-labelledby="exports-title">
+          <h2 id="exports-title">Exports and sharing</h2>
+          <p>Framer only exports or shares when you ask it to.</p>
+          <ul>
+            <li><strong>On Mac,</strong> finished photos are saved to the folder you choose.</li>
+            <li><strong>On iPhone,</strong> finished photos go to the system share sheet, where you pick the destination — for example Photos, Files, or another app.</li>
+          </ul>
+          <p>Once a photo reaches a destination you choose, that app or service’s own privacy policy applies.</p>
+        </section>
+
+        <section id="not-collected" aria-labelledby="not-title">
+          <h2 id="not-title">What Framer doesn’t do</h2>
+          <p>Based on the Framer 3.0.0 source code:</p>
+          <ul>
+            <li>There’s no account, sign-in, or subscription.</li>
+            <li>The apps contain no analytics, advertising, crash-reporting, or tracking code, and no code that sends your photos, metadata, or settings over the network.</li>
+            <li>We don’t receive your photos or app data, so we have nothing to sell or share.</li>
+          </ul>
+          <p>System features that Framer uses — such as the photo picker, the share sheet, file dialogs, and backups — are provided by Apple and follow <a href="https://www.apple.com/legal/privacy/">Apple’s privacy policy</a>.</p>
+        </section>
+
+        <section id="github" aria-labelledby="github-title">
+          <h2 id="github-title">Support and this website</h2>
+          <p><strong>Support</strong> happens through the project’s public <a href="https://github.com/arthursoares/framer/issues">GitHub issues</a>. Anything you post there is public. Please don’t include personal information, and remove metadata from any photo you attach.</p>
+          <p><strong>This website and the downloads</strong> are hosted on GitHub Pages and GitHub Releases. GitHub logs visitors’ IP addresses for security purposes, as described in <a href="https://docs.github.com/en/pages/getting-started-with-github-pages/about-github-pages#data-collection">About GitHub Pages</a>. GitHub’s use of data is covered by the <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">GitHub General Privacy Statement</a>.</p>
+          <p>The website itself uses no cookies, analytics, or third-party fonts or scripts.</p>
+        </section>
+
+        <section id="changes" aria-labelledby="changes-title">
+          <h2 id="changes-title">Changes and questions</h2>
+          <p>If the way Framer handles data changes, we’ll update this page and the effective date at the top. Earlier versions of this page are kept in the project’s public repository history.</p>
+          <p>Questions about this policy can be asked through <a href="https://github.com/arthursoares/framer/issues">GitHub issues</a> — keeping in mind that issues are public.</p>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <footer class="site-footer wrap">
+    <div class="footer-grid">
+      <div>
+        <a class="wordmark" href="../"><span class="frame-mark" aria-hidden="true"></span>framer</a>
+        <p>A little character goes a long way. Free and open source under the MIT license.</p>
+      </div>
+      <nav aria-labelledby="footer-framer">
+        <h2 id="footer-framer">Framer</h2>
+        <ul>
+          <li><a href="../#download">Download</a></li>
+          <li><a href="https://github.com/arthursoares/framer/releases">Releases</a></li>
+          <li><a href="https://github.com/arthursoares/framer">Source code</a></li>
+        </ul>
+      </nav>
+      <nav aria-labelledby="footer-help">
+        <h2 id="footer-help">Help &amp; legal</h2>
+        <ul>
+          <li><a href="../support/">Support</a></li>
+          <li><a href="./" aria-current="page">Privacy policy</a></li>
+          <li><a href="../licenses/">Credits &amp; licenses</a></li>
+        </ul>
+      </nav>
+    </div>
+    <p class="credits">Framer is an open-source project. <a href="https://github.com/arthursoares/framer/blob/main/LICENSE">MIT license</a></p>
+  </footer>
+
+  <p id="site-status" class="sr-only" role="status" aria-live="polite"></p>
+</body>
+</html>
