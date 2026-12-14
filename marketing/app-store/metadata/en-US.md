@@ -15,7 +15,7 @@ Draft for App Store Connect. Check name availability and confirm the seller, cop
 
 ## Promotional text
 
-Give your photos a distinctive finish with custom frames, film grain and captions. Save a look as a preset and apply it to a whole series.
+Give your photos a distinctive finish with custom frames, film grain, and captions. Save a look as a preset and apply it to a whole series.
 
 ## Mac description
 
@@ -23,23 +23,23 @@ Give a series of photos the same white border, print the date beneath each frame
 
 Frame the photograph
 
-Choose a fine outline, a wide paper margin or a background color drawn from the image. Add a caption by hand, or pull the date, camera and exposure settings from the photo’s metadata.
+Choose a fine outline, a wide paper margin, or a background color drawn from the image. Add a caption by hand, or pull the date, camera, and exposure settings from the photo’s metadata.
 
 Work in layers
 
-Stack black-and-white film, grain and rough edges. Change the order, adjust the strength of an effect and compare the result with your original. For a more graphic look, try halftone dots, dithering or ASCII characters.
+Stack black-and-white film, grain, and rough edges. Change the order, adjust the strength of an effect, and compare the result with your original. For a more graphic look, try halftone dots, dithering, or ASCII characters.
 
 Finish a series
 
-Preview presets on the photo you’re editing. Save your own combination, select images in the filmstrip and export the selection or the whole batch as JPEG or PNG.
+Preview presets on the photo you’re editing. Save your own combination, select images in the filmstrip, and export the selection or the whole batch as JPEG or PNG.
 
 Framer processes photos on your Mac without an account. Exports can retain the original photo’s location and other metadata. Turn on Strip EXIF metadata before exporting if you want to leave that information out.
 
 ## iPhone and iPad description
 
-Pick a photo, add a frame and compare your edit with the original. Framer lets you adjust the border, add a caption and combine effects in layers.
+Pick a photo, add a frame, and compare your edit with the original. Framer lets you adjust the border, add a caption, and combine effects in layers.
 
-Try a black-and-white film treatment, soften the grain or turn hard edges into halftone dots. Preview different presets on your photo and save a favorite combination for the next one.
+Try a black-and-white film treatment, adjust film grain, or apply halftone dots. Preview different presets on your photo and save a favorite combination for the next one.
 
 Share one finished image or a whole selection as JPEG or PNG. Framer edits on your device without an account. Shared images can retain location and other metadata from the original. Turn on Strip EXIF metadata before sharing to leave it out.
 

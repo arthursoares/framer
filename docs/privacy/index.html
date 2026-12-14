@@ -37,8 +37,8 @@
       <h1 id="page-title">Privacy policy</h1>
       <p class="lede">Framer edits your photos on your own device. This policy explains what the Framer apps do with your photos, their metadata, and your settings — and what they don’t do.</p>
       <div class="page-meta">
-        <span class="mono-label">Effective <time datetime="2026-12-12">12 December 2026</time></span>
-        <span class="mono-label">Framer 3.0.0 · macOS and iOS apps</span>
+        <span class="mono-label">Effective <time datetime="2026-12-14">December 14, 2026</time></span>
+        <span class="mono-label">Mac v3.0.0 · iOS in development</span>
       </div>
     </section>
 
@@ -62,16 +62,16 @@
         <section id="summary" aria-labelledby="summary-title">
           <h2 id="summary-title">Summary</h2>
           <dl class="summary-grid">
-            <div><dt>On your device</dt><dd>Photos are opened, processed, and exported on your Mac or iPhone.</dd></div>
+            <div><dt>On your device</dt><dd>Framer processes photos on your Mac, iPhone, or iPad.</dd></div>
             <div><dt>No account, no analytics</dt><dd>There’s no sign-in, and the apps contain no analytics, advertising, or tracking code.</dd></div>
             <div><dt>Metadata is yours to keep or strip</dt><dd>Exports can carry over the original metadata, including GPS location. One setting removes it.</dd></div>
-            <div><dt>You decide where photos go</dt><dd>Framer only writes or shares a photo when you start an export or share.</dd></div>
+            <div><dt>You decide where photos go</dt><dd>Framer exports or shares photos only when you ask it to.</dd></div>
           </dl>
         </section>
 
         <section id="scope" aria-labelledby="scope-title">
           <h2 id="scope-title">Who and what this covers</h2>
-          <p>This policy covers the Framer apps for macOS and iOS, version 3.0.0, including builds made from the source code. The iOS app is in development and isn’t distributed through the App Store.</p>
+          <p>This policy covers Framer 3.0.0 for Mac and the current development builds for iPhone and iPad. The mobile app isn’t available on the App Store.</p>
           <p>Framer is an open-source project maintained on GitHub at <a href="https://github.com/arthursoares/framer">github.com/arthursoares/framer</a>. In this policy, “we” means the Framer project.</p>
           <p>Downloading Framer, asking for support, and visiting this website happen on GitHub, so they’re covered by GitHub’s policies — see <a href="#github">Support and this website</a>.</p>
         </section>
@@ -79,14 +79,14 @@
         <section id="photos" aria-labelledby="photos-title">
           <h2 id="photos-title">Photos you open</h2>
           <p><strong>On Mac,</strong> Framer reads the photos and folders you open or drag into its window. It works from the files where they are, and exports are written as new files.</p>
-          <p><strong>On iPhone,</strong> Framer uses the system photo picker, so it receives only the photos you pick — not your whole library. It copies those photos into a temporary folder in its own app storage to edit them.</p>
+          <p><strong>On iPhone and iPad,</strong> Framer uses the system photo picker, so it receives only the photos you pick — not your whole library. It copies those photos into a temporary folder in its own app storage to edit them.</p>
           <p>To show previews and build captions, Framer reads each photo’s image data and metadata, such as the capture date and camera settings. All processing, including the GPU effects, runs on your device.</p>
         </section>
 
         <section id="metadata" aria-labelledby="metadata-title">
           <h2 id="metadata-title">Photo metadata</h2>
           <p>By default, Framer copies the original photo’s metadata into the exported file. Depending on the photo, that can include camera and lens settings, the capture date and time, and GPS location. Framer also adds two keywords to the export: <code>framer</code> and the name of the border style.</p>
-          <p>To export without the original metadata or those keywords, turn on <strong>Strip EXIF metadata</strong>. On Mac it’s in the Output section of the inspector; on iPhone it’s on the Output tab.</p>
+          <p>To export without the original metadata or those keywords, turn on <strong>Strip EXIF metadata</strong>. On Mac, it’s in the Output section of the inspector. In current iPhone and iPad development builds, it’s on the Output tab.</p>
           <div class="callout">
             <p><strong>Captions are part of the picture.</strong> If you add a caption built from metadata — a date or camera details, for example — that text is drawn into the image. Stripping metadata doesn’t remove it.</p>
           </div>
@@ -103,22 +103,21 @@
           <p>The downloadable Mac app keeps these in <code>~/Library/Application Support/Framer/</code>, with preferences in its standard macOS preferences file. Sandboxed builds, including the iOS app, keep them inside the app’s own container.</p>
           <p>They stay on your device until you delete them. Deleting the iOS app removes its storage. On Mac, you can remove the folder above. Your own backups, such as Time Machine or iCloud Backup, may include these files depending on your settings.</p>
           <h3>Temporary copies</h3>
-          <p>On iPhone, Framer places some files in its temporary storage while it works: imported photos, finished photos being handed to the share sheet, and preset files you export. These stay on your device, and the system can clear them.</p>
+          <p>On iPhone and iPad, Framer keeps temporary copies of imported photos, finished photos prepared for sharing, and preset files you export. The system can clear these copies from your device.</p>
         </section>
 
         <section id="exports" aria-labelledby="exports-title">
           <h2 id="exports-title">Exports and sharing</h2>
-          <p>Framer only exports or shares when you ask it to.</p>
           <ul>
             <li><strong>On Mac,</strong> finished photos are saved to the folder you choose.</li>
-            <li><strong>On iPhone,</strong> finished photos go to the system share sheet, where you pick the destination — for example Photos, Files, or another app.</li>
+            <li><strong>On iPhone and iPad,</strong> finished photos go to the system share sheet, where you pick the destination — for example, Photos, Files, or another app.</li>
           </ul>
           <p>Once a photo reaches a destination you choose, that app or service’s own privacy policy applies.</p>
         </section>
 
         <section id="not-collected" aria-labelledby="not-title">
           <h2 id="not-title">What Framer doesn’t do</h2>
-          <p>Based on the Framer 3.0.0 source code:</p>
+          <p>In the builds covered by this policy:</p>
           <ul>
             <li>There’s no account, sign-in, or subscription.</li>
             <li>The apps contain no analytics, advertising, crash-reporting, or tracking code, and no code that sends your photos, metadata, or settings over the network.</li>
