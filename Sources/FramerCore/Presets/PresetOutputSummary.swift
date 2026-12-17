@@ -29,8 +29,7 @@ public enum PresetOutputSummary {
                 phrases.append("PNG")
             case .jpeg(let quality):
                 if let next {
-                    let mode = CompositionLayer.adaptiveJPEG(next).layerSummary
-                    phrases.append("Adaptive JPEG · \(mode) (max \(quality)%)")
+                    phrases.append(AdaptiveJPEGCopy.exportSummary(quality: quality, policy: next.summary))
                 } else {
                     phrases.append("JPEG \(quality)%")
                 }

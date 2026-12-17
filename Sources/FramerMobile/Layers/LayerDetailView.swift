@@ -184,8 +184,9 @@ struct LayerDetailView: View {
             ShaderControls(params: params) { layer = .shader($0) }
         case .gpuEffect(let params):
             GPUEffectControls(params: params) { layer = .gpuEffect($0) }
-        case .adaptiveJPEG(let params):
-            AdaptiveJPEGControls(params: params) { layer = .adaptiveJPEG($0) }
+        case .adaptiveJPEG:
+            // Legacy layer: now the Output tab's Optimize JPEG setting.
+            EmptyView()
         }
     }
 }

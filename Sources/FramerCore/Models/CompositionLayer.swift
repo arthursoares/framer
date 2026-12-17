@@ -2559,7 +2559,7 @@ public struct ShaderLayerParams: Identifiable, Codable, Equatable, Sendable {
 
 // MARK: - Adaptive JPEG
 
-/// How the Adaptive JPEG export layer chooses its encode quality. Raw values
+/// How Adaptive JPEG ("Optimize JPEG") chooses its encode quality. Raw values
 /// are stored in presets — never rename or remove cases (house rule 3).
 public enum AdaptiveJPEGMode: String, Codable, CaseIterable, Sendable {
     /// Favours quality over file size.
@@ -2573,16 +2573,21 @@ public enum AdaptiveJPEGMode: String, Codable, CaseIterable, Sendable {
 
     public var label: String {
         switch self {
-        case .preserve: return "Preserve"
-        case .balanced: return "Balanced"
-        case .compact: return "Compact"
-        case .targetSize: return "Target Size"
+        case .preserve: return AdaptiveJPEGCopy.optionPreserve
+        case .balanced: return AdaptiveJPEGCopy.optionBalanced
+        case .compact: return AdaptiveJPEGCopy.optionCompact
+        case .targetSize: return AdaptiveJPEGCopy.optionTargetSize
         }
     }
 }
 
-/// Export-time JPEG encode strategy. This layer does not change pixels; the
-/// export path reads it to pick the JPEG quality (see `AdaptiveJPEGMode`).
+/// Export-time JPEG encode strategy. It does not change pixels; the export
+/// path reads it to pick the JPEG quality (see `AdaptiveJPEGMode`).
+///
+/// It lives in `ProcessingConfig.jpegOptimization` (an Output setting). It was
+/// briefly a layer (v3.1.0), so `CompositionLayer.adaptiveJPEG` still decodes;
+/// `ProcessingConfig` migrates such layers into the setting on decode and the
+/// UI can no longer create them.
 public struct AdaptiveJPEGLayerParams: Identifiable, Codable, Equatable, Sendable {
     /// Allowed `targetKB` range. KB are decimal (1 KB = 1000 bytes), so the
     /// upper bound is 1 GB.

@@ -33,47 +33,55 @@ final class ExportBarSummaryTests: XCTestCase {
         )
     }
 
-    // MARK: - Adaptive JPEG
+    // MARK: - Optimize JPEG (Adaptive JPEG)
 
-    /// With an active Adaptive JPEG layer the Output slider is a ceiling, so
-    /// the summary must not claim every file is written at a fixed quality.
-    func test_summaryShowsAdaptivePolicyWithQualityAsCeiling() {
+    /// With Optimize JPEG on, the Output slider is a ceiling, so the summary
+    /// must not claim every file is written at a fixed quality.
+    func test_summaryShowsOptimizeJPEGPolicyWithQualityAsUpperLimit() {
         var config = ProcessingConfig(outputFormat: .jpeg(quality: 90))
-        config.layers = [.adaptiveJPEG(AdaptiveJPEGLayerParams(mode: .balanced))]
-        XCTAssertEqual(ExportSummary.settingsText(config: config), "JPEG Balanced, max 90% · EXIF kept")
+        config.jpegOptimization = AdaptiveJPEGLayerParams(mode: .balanced)
+        XCTAssertEqual(ExportSummary.settingsText(config: config), "JPEG 90% · Optimized (Balanced) · EXIF kept")
 
-        config.layers = [.adaptiveJPEG(AdaptiveJPEGLayerParams(mode: .targetSize, targetKB: 2500))]
-        XCTAssertEqual(ExportSummary.settingsText(config: config), "JPEG ~2500 KB, max 90% · EXIF kept")
+        config.jpegOptimization = AdaptiveJPEGLayerParams(mode: .targetSize, targetKB: 800)
+        XCTAssertEqual(ExportSummary.settingsText(config: config), "JPEG 90% · Target ~800 KB · EXIF kept")
+
+        config.noMetadata = true
+        XCTAssertEqual(ExportSummary.settingsText(config: config), "JPEG 90% · Target ~800 KB · EXIF removed")
     }
 
-    func test_summaryIgnoresAdaptiveLayerForPNGAndWhenHidden() {
+    func test_summaryIgnoresOptimizeJPEGForPNGAndWhenOff() {
         var config = ProcessingConfig(outputFormat: .png)
-        config.layers = [.adaptiveJPEG(AdaptiveJPEGLayerParams(mode: .compact))]
+        config.jpegOptimization = AdaptiveJPEGLayerParams(mode: .compact)
         XCTAssertEqual(ExportSummary.formatText(config: config), "PNG")
 
         config.outputFormat = .jpeg(quality: 80)
-        config.layers = [.adaptiveJPEG(AdaptiveJPEGLayerParams(enabled: false, mode: .compact))]
+        config.jpegOptimization = nil
         XCTAssertEqual(ExportSummary.formatText(config: config), "JPEG 80%")
     }
 
-    /// Last enabled layer wins — the summary names that layer's policy.
-    func test_summaryUsesLastEnabledAdaptiveLayer() {
-        var config = ProcessingConfig(outputFormat: .jpeg(quality: 95))
-        config.layers = [
-            .adaptiveJPEG(AdaptiveJPEGLayerParams(mode: .preserve)),
-            .adaptiveJPEG(AdaptiveJPEGLayerParams(mode: .compact)),
-            .adaptiveJPEG(AdaptiveJPEGLayerParams(enabled: false, mode: .balanced)),
-        ]
-        XCTAssertEqual(ExportSummary.formatText(config: config), "JPEG Compact, max 95%")
-    }
-
-    func test_outputQualityLabelBecomesCeilingOnlyWhileAdaptiveIsActive() {
+    func test_outputQualityLabelBecomesCeilingOnlyWhileOptimizeJPEGIsOn() {
         var config = ProcessingConfig(outputFormat: .jpeg(quality: 90))
         XCTAssertEqual(InspectorOutputControlState.qualityLabel(for: config), "Quality")
         XCTAssertEqual(InspectorOutputControlState.qualityHelp(for: config), "")
 
-        config.layers = [.adaptiveJPEG(AdaptiveJPEGLayerParams())]
+        config.jpegOptimization = AdaptiveJPEGLayerParams()
         XCTAssertEqual(InspectorOutputControlState.qualityLabel(for: config), "Max Quality")
-        XCTAssertEqual(InspectorOutputControlState.qualityHelp(for: config), AdaptiveJPEGCopy.ceiling)
+        XCTAssertEqual(InspectorOutputControlState.qualityHelp(for: config), "Sets the upper quality limit.")
+    }
+
+    func test_optimizeJPEGControlIsOnlyShownForJPEG_andFootnoteFollowsTheMode() {
+        var config = ProcessingConfig(outputFormat: .jpeg(quality: 90))
+        XCTAssertTrue(InspectorOutputControlState.showsJPEGOptimization(for: config))
+        XCTAssertNil(InspectorOutputControlState.jpegOptimizationFootnote(for: config))
+
+        config.setJPEGCompression(.balanced)
+        XCTAssertEqual(InspectorOutputControlState.jpegOptimizationFootnote(for: config),
+                       AdaptiveJPEGCopy.exportOnlyFootnote)
+        config.setJPEGCompression(.targetSize)
+        XCTAssertEqual(InspectorOutputControlState.jpegOptimizationFootnote(for: config),
+                       AdaptiveJPEGCopy.targetSizeFootnote)
+
+        config.outputFormat = .png
+        XCTAssertFalse(InspectorOutputControlState.showsJPEGOptimization(for: config))
     }
 }

@@ -231,7 +231,9 @@ public actor FrameProcessor {
 
             switch layer {
             case .adaptiveJPEG:
-                // Export policy, not a pixel operation. Keep the prior result intact.
+                // Legacy layer: the policy now lives in `ProcessingConfig.jpegOptimization`
+                // and decoding strips these. A hand-built stack that still carries one
+                // is a no-op here. Keep the prior result intact.
                 continue
             case .gpuEffect(let params):
                 // Stateless dispatch — no Metal device required upfront. The

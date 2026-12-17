@@ -1,7 +1,7 @@
 import SwiftUI
 import FramerCore
 
-/// Output tab of the bottom panel: format, JPEG quality and metadata for what
+/// Output tab of the bottom panel: format, JPEG quality, JPEG optimization and metadata for what
 /// Share Current / Share All produce. Same semantics as the macOS inspector's
 /// OUTPUT section (see `OutputOptions`).
 struct OutputControls: View {
@@ -25,6 +25,22 @@ struct OutputControls: View {
         )
     }
 
+    private var compressionBinding: Binding<JPEGCompressionChoice> {
+        Binding(
+            get: { appState.currentConfig.jpegCompressionChoice },
+            set: { appState.currentConfig.setJPEGCompression($0) }
+        )
+    }
+
+    /// The model clamps the budget on assignment, so out-of-range entries
+    /// snap back into `AdaptiveJPEGLayerParams.targetKBRange` on commit.
+    private var targetKBBinding: Binding<Int> {
+        Binding(
+            get: { appState.currentConfig.jpegTargetKB },
+            set: { appState.currentConfig.setJPEGTargetKB($0) }
+        )
+    }
+
     private var stripMetadataBinding: Binding<Bool> {
         Binding(
             get: { appState.currentConfig.noMetadata },
@@ -44,10 +60,11 @@ struct OutputControls: View {
                 }
 
                 if let quality = jpegQuality {
-                    // An active Adaptive JPEG layer makes this a ceiling, not
-                    // the quality every file gets.
+                    // Optimize JPEG makes this a ceiling, not the quality every
+                    // file gets.
                     let isCeiling = appState.currentConfig.adaptiveJPEG != nil
-                    ControlRow(label: "\(isCeiling ? "Max Quality" : "Quality") (\(Int(quality))%)") {
+                    let qualityTitle = isCeiling ? AdaptiveJPEGCopy.maxQualityLabel : AdaptiveJPEGCopy.qualityLabel
+                    ControlRow(label: "\(qualityTitle) (\(Int(quality))%)") {
                         VStack(alignment: .leading, spacing: 6) {
                             Slider(
                                 value: qualityBinding,
@@ -66,6 +83,42 @@ struct OutputControls: View {
                                     .fixedSize(horizontal: false, vertical: true)
                             }
                         }
+                    }
+
+                    ControlRow(label: AdaptiveJPEGCopy.controlLabel) {
+                        Picker(AdaptiveJPEGCopy.controlLabel, selection: compressionBinding) {
+                            ForEach(JPEGCompressionChoice.allCases, id: \.self) { choice in
+                                Text(choice.label).tag(choice)
+                            }
+                        }
+                        .pickerStyle(.menu)
+                        .accessibilityLabel(AdaptiveJPEGCopy.controlLabel)
+                        .accessibilityHint(AdaptiveJPEGCopy.controlAccessibilityHint)
+                    }
+
+                    if appState.currentConfig.jpegCompressionChoice == .targetSize {
+                        ControlRow(label: AdaptiveJPEGCopy.targetSizeLabel) {
+                            HStack(spacing: 8) {
+                                TextField("", value: targetKBBinding, format: .number.grouping(.never))
+                                    .keyboardType(.numberPad)
+                                    .textFieldStyle(.roundedBorder)
+                                    .monospacedDigit()
+                                    .accessibilityLabel(AdaptiveJPEGCopy.targetSizeAccessibilityLabel)
+                                Text(AdaptiveJPEGCopy.targetSizeUnit)
+                                    .font(AppFont.mono(12))
+                                    .foregroundStyle(Color.text2)
+                                    .accessibilityHidden(true)
+                            }
+                        }
+                    }
+
+                    if let mode = appState.currentConfig.jpegCompressionChoice.mode {
+                        Text(AdaptiveJPEGCopy.footnote(for: mode))
+                            .font(AppFont.body(12))
+                            .foregroundStyle(Color.text2)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 12)
                     }
                 }
 

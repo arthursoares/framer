@@ -24,15 +24,42 @@ enum InspectorOutputControlState {
         config.outputFormat = .jpeg(quality: Int(quality))
     }
 
-    /// With an active Adaptive JPEG layer the slider is a ceiling, not the
-    /// quality every file gets — say so in the label.
+    /// With Optimize JPEG on, the slider is a ceiling, not the quality every
+    /// file gets — say so in the label.
     static func qualityLabel(for config: ProcessingConfig) -> String {
-        config.adaptiveJPEG == nil ? "Quality" : "Max Quality"
+        config.adaptiveJPEG == nil ? AdaptiveJPEGCopy.qualityLabel : AdaptiveJPEGCopy.maxQualityLabel
     }
 
-    /// Empty (no tooltip) unless an Adaptive JPEG layer is active.
+    /// Empty (no tooltip) unless Optimize JPEG is on.
     static func qualityHelp(for config: ProcessingConfig) -> String {
         config.adaptiveJPEG == nil ? "" : AdaptiveJPEGCopy.ceiling
+    }
+
+    /// The Optimize JPEG control only exists for JPEG output.
+    static func showsJPEGOptimization(for config: ProcessingConfig) -> Bool {
+        if case .jpeg = config.outputFormat { return true }
+        return false
+    }
+
+    /// The footnote under the control; nil while Off.
+    static func jpegOptimizationFootnote(for config: ProcessingConfig) -> String? {
+        guard let mode = config.jpegCompressionChoice.mode else { return nil }
+        return AdaptiveJPEGCopy.footnote(for: mode)
+    }
+}
+
+/// Footnote under a sidebar control group, aligned with the rows above it.
+private struct OutputFootnote: View {
+    let text: String
+    @Environment(\.sidebarMetrics) private var metrics
+
+    var body: some View {
+        Text(text)
+            .font(AppFont.body(10))
+            .foregroundStyle(Color.text2)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, metrics.outerInset)
     }
 }
 
@@ -207,6 +234,39 @@ struct InspectorView: View {
                 }
             }
 
+            if InspectorOutputControlState.showsJPEGOptimization(for: appState.currentConfig) {
+                SidebarCompoundControlBlock {
+                    SidebarControlRow(LocalizedStringKey(AdaptiveJPEGCopy.controlLabel)) {
+                        Picker(AdaptiveJPEGCopy.controlLabel, selection: jpegCompressionBinding) {
+                            ForEach(JPEGCompressionChoice.allCases, id: \.self) { choice in
+                                Text(choice.label).tag(choice)
+                            }
+                        }
+                        .pickerStyle(.menu)
+                        .labelsHidden()
+                        .accessibilityHint(Text(AdaptiveJPEGCopy.controlAccessibilityHint))
+                    }
+                } secondary: {
+                    if appState.currentConfig.jpegCompressionChoice == .targetSize {
+                        SidebarControlRow(LocalizedStringKey(AdaptiveJPEGCopy.targetSizeLabel)) {
+                            EmptyView()
+                        } trailingValue: {
+                            SidebarTrailingUnitCluster(unit: LocalizedStringKey(AdaptiveJPEGCopy.targetSizeUnit)) {
+                                TextField("", value: jpegTargetKBBinding, format: .number.grouping(.never))
+                                    .simpleLayerEditorInputStyle(
+                                        accessibilityLabel: AdaptiveJPEGCopy.targetSizeAccessibilityLabel
+                                    )
+                                    .monospacedDigit()
+                            }
+                        }
+                    }
+                }
+
+                if let footnote = InspectorOutputControlState.jpegOptimizationFootnote(for: appState.currentConfig) {
+                    OutputFootnote(text: footnote)
+                }
+            }
+
             SidebarControlRow("Strip EXIF metadata") {
                 EmptyView()
             } trailingValue: {
@@ -228,6 +288,22 @@ struct InspectorView: View {
         Binding(
             get: { jpegQuality ?? 100 },
             set: { InspectorOutputControlState.setJPEGQuality($0, on: &appState.currentConfig) }
+        )
+    }
+
+    private var jpegCompressionBinding: Binding<JPEGCompressionChoice> {
+        Binding(
+            get: { appState.currentConfig.jpegCompressionChoice },
+            set: { appState.currentConfig.setJPEGCompression($0) }
+        )
+    }
+
+    /// The model clamps the budget on assignment, so out-of-range entries
+    /// snap back into `AdaptiveJPEGLayerParams.targetKBRange` on commit.
+    private var jpegTargetKBBinding: Binding<Int> {
+        Binding(
+            get: { appState.currentConfig.jpegTargetKB },
+            set: { appState.currentConfig.setJPEGTargetKB($0) }
         )
     }
 

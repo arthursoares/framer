@@ -4,11 +4,12 @@ import FramerCore
 /// Rules for when Before/After should snap back to the edited image.
 enum PreviewComparison {
     /// Whether `new` can change what the preview shows. Output encoding choices
-    /// (format, quality, metadata) do not, so changing them leaves Before as is.
+    /// (format, quality, metadata, JPEG optimization) do not, so changing them leaves Before as is.
     static func isVisualChange(from old: ProcessingConfig, to new: ProcessingConfig) -> Bool {
         var comparable = new
         comparable.outputFormat = old.outputFormat
         comparable.noMetadata = old.noMetadata
+        comparable.jpegOptimization = old.jpegOptimization
         return comparable != old
     }
 }
