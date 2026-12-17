@@ -47,13 +47,121 @@ public enum BorderRenderer {
 
     // MARK: - Layer-Based Composition
 
+    /// Scales an absolute-pixel layer dimension for a downscaled preview.
+    /// `scale == 1` (export) returns `px` untouched. Positive sizes never
+    /// collapse to 0 so a thin frame stays visible in tiny thumbnails.
+    static func scaledPixels(_ px: Int, by scale: Double) -> Int {
+        guard scale != 1, px > 0 else { return px }
+        return max(1, Int((Double(px) * scale).rounded()))
+    }
+
+    /// Border thickness in pixels: percentages are relative to the current
+    /// image (already proportional), absolute pixels follow `geometryScale`.
+    private static func resolvedBorderThickness(
+        _ size: BorderSize, relativeTo dimension: Int, geometryScale: Double
+    ) -> Int {
+        switch size {
+        case .pixels(let px): return scaledPixels(px, by: geometryScale)
+        case .percent: return size.resolved(relativeTo: dimension)
+        }
+    }
+
+    /// New size for a resize layer, or nil when the layer does not resample
+    /// (non-positive limits, or already within 0.1% of the target). Shared by
+    /// `applyLayers` and `outputSize` so the dry run cannot drift from rendering.
+    private static func resizeTarget(
+        _ params: ResizeLayerParams, width: Int, height: Int, geometryScale: Double
+    ) -> (width: Int, height: Int)? {
+        let maxW = scaledPixels(params.maxWidth, by: geometryScale)
+        let maxH = scaledPixels(params.maxHeight, by: geometryScale)
+        guard maxW > 0, maxH > 0 else { return nil }
+        let scale = min(Double(maxW) / Double(width), Double(maxH) / Double(height))
+        guard abs(scale - 1.0) > 0.001 else { return nil }
+        return (max(1, Int(Double(width) * scale)), max(1, Int(Double(height) * scale)))
+    }
+
+    /// Whether an orientation layer turns the image 90° (swapping its sides).
+    private static func orientationRotates(_ params: OrientationLayerParams, width: Int, height: Int) -> Bool {
+        (width >= height) != (params.target == .landscape)
+    }
+
+    /// Size-only dry run of `applyLayers`: the pixel dimensions the stack
+    /// produces for an input of `inputSize`, without rendering anything.
+    ///
+    /// Only layers that change the canvas matter — border, padding, canvas,
+    /// resize, orientation and aspect ratio. Every other layer (caption,
+    /// overlay, LUT, dither, shader, GPU effect) draws within the current
+    /// bounds, so it is a no-op here; in particular captions never grow the
+    /// image, they are drawn over the existing pixels. Disabled layers are
+    /// skipped, exactly as in `applyLayers`.
+    ///
+    /// Sizing rules are shared with `applyLayers` (`scaledPixels`,
+    /// `resolvedBorderThickness`, `resizeTarget`, `orientationRotates`), so with
+    /// the same `geometryScale` this returns the size `applyLayers` would
+    /// produce. Preview uses it at scale 1 to learn the export output size.
+    public static func outputSize(
+        for layers: [CompositionLayer],
+        inputSize: CGSize,
+        geometryScale: Double = 1
+    ) -> CGSize {
+        var w = Int(inputSize.width)
+        var h = Int(inputSize.height)
+
+        for layer in layers where layer.isEnabled {
+            switch layer {
+            case .resize(let params):
+                if let target = resizeTarget(params, width: w, height: h, geometryScale: geometryScale) {
+                    (w, h) = target
+                }
+
+            case .border(let params):
+                let t = resolvedBorderThickness(
+                    params.thickness, relativeTo: min(w, h), geometryScale: geometryScale
+                )
+                if t > 0 { w += 2 * t; h += 2 * t }
+
+            case .padding(let params):
+                if params.thickness > 0 {
+                    let t = scaledPixels(params.thickness, by: geometryScale)
+                    w += 2 * t; h += 2 * t
+                }
+
+            case .canvas(let params):
+                if params.width > 0, params.height > 0 {
+                    w = scaledPixels(params.width, by: geometryScale)
+                    h = scaledPixels(params.height, by: geometryScale)
+                }
+
+            case .orientation(let params):
+                if orientationRotates(params, width: w, height: h) { swap(&w, &h) }
+
+            case .aspectRatio(let params):
+                let rect = params.cropRect(for: CGSize(width: w, height: h))
+                if rect.width > 0, rect.height > 0 {
+                    w = Int(rect.width); h = Int(rect.height)
+                }
+
+            case .overlay, .caption, .dither, .lut, .shader, .gpuEffect:
+                break
+            }
+        }
+        return CGSize(width: w, height: h)
+    }
+
     /// Evaluates a layer stack inside-out, folding each layer over the current image.
+    ///
+    /// - Parameter geometryScale: working-image size / full-resolution size.
+    ///   Layer sizes expressed in absolute pixels (padding, pixel borders,
+    ///   canvas, resize, caption font size/offsets) are multiplied by this so a
+    ///   downscaled preview keeps the export's proportions. Defaults to 1
+    ///   (export, full-resolution rendering), which leaves output unchanged.
     public static func applyLayers(
         _ layers: [CompositionLayer],
         to image: CGImage,
         sourceImage: CGImage,
         exif: ExifData,
         previewBaseDimension: Int? = nil,
+        geometryScale: Double = 1,
         sourceIdentity: String? = nil
     ) throws -> BorderResult {
         var current = image
@@ -89,7 +197,8 @@ public enum BorderRenderer {
             // Phase 4A: coalesce consecutive border/padding layers into single context
             if case .border = layer, canCoalesce(layers, from: i) {
                 let (coalesced, consumed) = try coalesceRun(
-                    layers, from: i, image: current, sourceImage: sourceImage, cachedDominant: cachedDominant
+                    layers, from: i, image: current, sourceImage: sourceImage,
+                    cachedDominant: cachedDominant, geometryScale: geometryScale
                 )
                 current = coalesced
                 i += consumed
@@ -97,7 +206,8 @@ public enum BorderRenderer {
             }
             if case .padding = layer, canCoalesce(layers, from: i) {
                 let (coalesced, consumed) = try coalesceRun(
-                    layers, from: i, image: current, sourceImage: sourceImage, cachedDominant: cachedDominant
+                    layers, from: i, image: current, sourceImage: sourceImage,
+                    cachedDominant: cachedDominant, geometryScale: geometryScale
                 )
                 current = coalesced
                 i += consumed
@@ -106,35 +216,34 @@ public enum BorderRenderer {
 
             switch layer {
             case .resize(let params):
-                let maxW = params.maxWidth
-                let maxH = params.maxHeight
-                guard maxW > 0, maxH > 0 else { i += 1; continue }
-                let scale = min(Double(maxW) / Double(current.width), Double(maxH) / Double(current.height))
-                if abs(scale - 1.0) > 0.001 {
-                    let newW = max(1, Int(Double(current.width) * scale))
-                    let newH = max(1, Int(Double(current.height) * scale))
-                    current = try resize(current, width: newW, height: newH)
+                if let target = resizeTarget(
+                    params, width: current.width, height: current.height, geometryScale: geometryScale
+                ) {
+                    current = try resize(current, width: target.width, height: target.height)
                 }
 
             case .border(let params):
-                let thickness = params.thickness.resolved(relativeTo: min(current.width, current.height))
+                let thickness = resolvedBorderThickness(
+                    params.thickness, relativeTo: min(current.width, current.height), geometryScale: geometryScale
+                )
                 guard thickness > 0 else { i += 1; continue }
                 current = try addBorder(to: current, thickness: thickness, color: params.color.cgColor)
 
             case .padding(let params):
                 guard params.thickness > 0 else { i += 1; continue }
+                let thickness = scaledPixels(params.thickness, by: geometryScale)
                 let fill = resolveLayerFill(params.fill, sourceImage: sourceImage, cachedDominant: cachedDominant)
                 if case .solid(let color) = fill {
-                    current = try addBorder(to: current, thickness: params.thickness, color: color)
+                    current = try addBorder(to: current, thickness: thickness, color: color)
                 } else {
                     // Gradient fills: create a larger canvas with gradient background
-                    let newW = current.width + params.thickness * 2
-                    let newH = current.height + params.thickness * 2
+                    let newW = current.width + thickness * 2
+                    let newH = current.height + thickness * 2
                     guard let ctx = createContext(width: newW, height: newH, template: current) else {
                         i += 1; continue
                     }
                     fillBackground(fill, in: ctx, width: newW, height: newH)
-                    ctx.draw(current, in: CGRect(x: params.thickness, y: params.thickness,
+                    ctx.draw(current, in: CGRect(x: thickness, y: thickness,
                                                   width: current.width, height: current.height))
                     if let result = ctx.makeImage() {
                         current = result
@@ -146,16 +255,17 @@ public enum BorderRenderer {
                 let bgFill = resolveLayerFill(params.fill, sourceImage: sourceImage, cachedDominant: cachedDominant)
                 let photoSize = CGSize(width: current.width, height: current.height)
                 let (canvas, ox, oy) = try centerOnCanvas(
-                    current, width: params.width, height: params.height, background: bgFill
+                    current,
+                    width: scaledPixels(params.width, by: geometryScale),
+                    height: scaledPixels(params.height, by: geometryScale),
+                    background: bgFill
                 )
                 current = canvas
                 imageOrigin = CGPoint(x: ox, y: oy)
                 imageSize = photoSize
 
             case .overlay(let params):
-                guard !params.overlayName.isEmpty,
-                      let overlayURL = TextureFrameProvider.overlayURL(forName: params.overlayName),
-                      let overlayImage = TextureFrameProvider.loadFullImage(for: overlayURL) else {
+                guard let overlayImage = LayerAssetResolver.overlayImage(named: params.overlayName) else {
                     i += 1; continue
                 }
                 let cacheKey = "\(params.overlayName)_\(current.width)x\(current.height)"
@@ -168,14 +278,15 @@ public enum BorderRenderer {
                 )
 
             case .orientation(let params):
-                let isLandscape = current.width >= current.height
-                let wantsLandscape = params.target == .landscape
-                if isLandscape != wantsLandscape {
+                if orientationRotates(params, width: current.width, height: current.height) {
                     current = rotate90Clockwise(current)
                 }
 
             case .caption(let params):
-                current = try CaptionRenderer.renderCaption(on: current, params: params, exif: exif, sourceImage: sourceImage)
+                current = try CaptionRenderer.renderCaption(
+                    on: current, params: params, exif: exif, sourceImage: sourceImage,
+                    geometryScale: geometryScale
+                )
 
             case .dither(let params):
                 let rendered = try DitherRenderer.apply(to: current, params: params, previewBaseDimension: previewBaseDimension, sourceImage: sourceImage)
@@ -194,8 +305,7 @@ public enum BorderRenderer {
                 current = cropped
 
             case .lut(let params):
-                guard !params.lutFileName.isEmpty,
-                      let lut = LUTProvider.loadLUT(named: params.lutFileName) else {
+                guard let lut = LayerAssetResolver.lut(fileName: params.lutFileName) else {
                     i += 1; continue
                 }
                 let rendered = try LUTRenderer.apply(
@@ -313,7 +423,8 @@ public enum BorderRenderer {
         from start: Int,
         image: CGImage,
         sourceImage: CGImage,
-        cachedDominant: HSLColor?
+        cachedDominant: HSLColor?,
+        geometryScale: Double = 1
     ) throws -> (CGImage, Int) {
         // Collect the run of border/padding layers with their resolved thicknesses + colors
         struct Ring {
@@ -331,7 +442,9 @@ public enum BorderRenderer {
             guard layers[j].isEnabled else { break }
             switch layers[j] {
             case .border(let p):
-                let t = p.thickness.resolved(relativeTo: min(virtualW, virtualH))
+                let t = resolvedBorderThickness(
+                    p.thickness, relativeTo: min(virtualW, virtualH), geometryScale: geometryScale
+                )
                 if t > 0 {
                     rings.append(Ring(thickness: t, color: p.color.cgColor))
                     virtualW += t * 2
@@ -339,10 +452,11 @@ public enum BorderRenderer {
                 }
             case .padding(let p):
                 if p.thickness > 0 {
+                    let t = scaledPixels(p.thickness, by: geometryScale)
                     let c = resolveLayerFillColor(p.fill, sourceImage: sourceImage, cachedDominant: cachedDominant)
-                    rings.append(Ring(thickness: p.thickness, color: c))
-                    virtualW += p.thickness * 2
-                    virtualH += p.thickness * 2
+                    rings.append(Ring(thickness: t, color: c))
+                    virtualW += t * 2
+                    virtualH += t * 2
                 }
             default:
                 break

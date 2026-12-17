@@ -4,12 +4,18 @@ import CoreGraphics
 import CoreText
 
 public enum CaptionRenderer {
+    /// - Parameter geometryScale: working-image size / full-resolution size.
+    ///   Absolute-pixel inputs (fixed font size, the auto-size 10px floor, and
+    ///   the user x/y offsets) are multiplied by it so a downscaled preview
+    ///   matches the export's proportions. 1 (default) is export behaviour.
     public static func renderCaption(
         on image: CGImage,
         params: CaptionLayerParams,
         exif: ExifData,
-        sourceImage: CGImage? = nil
+        sourceImage: CGImage? = nil,
+        geometryScale: Double = 1
     ) throws -> CGImage {
+        let scale = CGFloat(geometryScale)
         // Resolve caption text
         let text: String
         switch params.mode {
@@ -40,9 +46,11 @@ public enum CaptionRenderer {
         let fontSize: CGFloat
         switch params.fontSize {
         case .fixed(let pts):
-            fontSize = CGFloat(pts)
+            // Never hand CoreText a sub-1pt size when scaling (size 0 selects
+            // the default 12pt). At scale 1 the value passes through as-is.
+            fontSize = scale == 1 ? CGFloat(pts) : max(CGFloat(pts) * scale, 1)
         case .auto:
-            fontSize = max(CGFloat(min(image.width, image.height)) * 0.02, 10)
+            fontSize = max(CGFloat(min(image.width, image.height)) * 0.02, 10 * scale)
         }
 
         // Build attributed string using CoreText APIs (safe on background actors)
@@ -128,8 +136,8 @@ public enum CaptionRenderer {
         }
 
         // Apply user offsets
-        let finalX = x + CGFloat(params.offsetX)
-        let finalY = y + CGFloat(params.offsetY)
+        let finalX = x + CGFloat(params.offsetX) * scale
+        let finalY = y + CGFloat(params.offsetY) * scale
 
         ctx.textPosition = CGPoint(x: finalX, y: finalY)
         CTLineDraw(line, ctx)
