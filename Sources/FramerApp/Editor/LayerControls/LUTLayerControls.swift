@@ -2,6 +2,52 @@ import SwiftUI
 import AppKit
 import FramerCore
 
+// MARK: - Missing-asset warning
+
+/// Inline warning at the top of a LUT / overlay editor whose file can't be
+/// found, with a menu to pick a replacement. Shared by both editors; copy
+/// lives in `LayerAssetWarningCopy` (ExportBar.swift).
+struct LayerAssetWarningRow<MenuContent: View>: View {
+    @Environment(\.sidebarMetrics) private var metrics
+    let asset: MissingLayerAsset
+    @ViewBuilder let replacementMenu: () -> MenuContent
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .font(.system(size: 10))
+                    .foregroundStyle(Color.accent)
+                    .accessibilityHidden(true)
+                Text(LayerAssetWarningCopy.missingText(for: asset))
+                    .font(AppFont.controlLabel)
+                    .foregroundStyle(Color.text1)
+                    .lineLimit(2)
+                    .truncationMode(.middle)
+            }
+            Text(LayerAssetWarningCopy.layerHint)
+                .font(AppFont.body(10))
+                .foregroundStyle(Color.text3)
+                .fixedSize(horizontal: false, vertical: true)
+            Menu {
+                replacementMenu()
+            } label: {
+                Text(LayerAssetWarningCopy.replaceMenuTitle)
+                    .font(AppFont.body(11, weight: .semibold))
+                    .foregroundStyle(Color.accent)
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .foregroundStyle(Color.accent)
+        }
+        .padding(.horizontal, metrics.outerInset)
+        .padding(.vertical, metrics.expandedBodyInset)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .contain)
+    }
+}
+
 // MARK: - LUTLayerControls
 
 struct LUTLayerControls: View {
@@ -14,9 +60,30 @@ struct LUTLayerControls: View {
     @State private var thumbnailCache: [String: CGImage] = [:]
     @State private var renamingLUT: LUTInfo?
     @State private var renameText = ""
+    /// Set when this (enabled) layer's LUT file can't be found. Checked off the
+    /// main thread whenever the file name, enabled state or LUT library changes.
+    @State private var missingAsset: MissingLayerAsset?
+    @State private var libraryRevision = 0
+
+    private struct AssetCheckKey: Hashable {
+        let fileName: String
+        let enabled: Bool
+        let revision: Int
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
+            if let missingAsset {
+                LayerAssetWarningRow(asset: missingAsset) {
+                    ForEach(availableLUTs) { lut in
+                        Button(lut.displayName) { selectLUT(lut) }
+                    }
+                    if !availableLUTs.isEmpty { Divider() }
+                    Button("Import LUT…") { importLUT() }
+                }
+                SimpleLayerEditorDivider()
+            }
+
             BlendModeControls(
                 blendMode: Binding(
                     get: { params.blendMode },
@@ -43,6 +110,12 @@ struct LUTLayerControls: View {
         .task {
             loadLUTs()
             await reloadThumbnailsForSelectedPhoto()
+        }
+        .task(id: AssetCheckKey(fileName: params.lutFileName, enabled: params.enabled, revision: libraryRevision)) {
+            let layer = CompositionLayer.lut(params)
+            missingAsset = await Task.detached(priority: .userInitiated) {
+                LayerAssetCheck.missingAssets(in: [layer]).first
+            }.value
         }
         .onChange(of: appState.selectedPhoto?.id) { _, _ in
             Task {
@@ -244,6 +317,7 @@ struct LUTLayerControls: View {
 
     private func loadLUTs() {
         availableLUTs = LUTProvider.availableLUTs()
+        libraryRevision += 1
     }
 
     private func selectedPhotoThumbnail() async -> CGImage? {

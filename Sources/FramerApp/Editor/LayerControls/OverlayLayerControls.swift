@@ -10,6 +10,14 @@ struct OverlayLayerControls: View {
 
     @State private var availableOverlays: [TextureFrameProvider.OverlayInfo] = []
     @State private var selectedKind: OverlayKind = .frame
+    /// Set when this (enabled) layer's overlay file can't be found. Checked off
+    /// the main thread when the name or enabled state changes.
+    @State private var missingAsset: MissingLayerAsset?
+
+    private struct AssetCheckKey: Hashable {
+        let name: String
+        let enabled: Bool
+    }
 
     init(params: OverlayLayerParams, onChange: @escaping (OverlayLayerParams) -> Void) {
         self.params = params
@@ -19,6 +27,17 @@ struct OverlayLayerControls: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
+            if let missingAsset {
+                LayerAssetWarningRow(asset: missingAsset) {
+                    ForEach(filteredOverlays) { overlay in
+                        Button(overlay.displayName) { selectOverlay(overlay) }
+                    }
+                    if !filteredOverlays.isEmpty { Divider() }
+                    Button("Open Overlays Folder") { openOverlaysFolder() }
+                }
+                SimpleLayerEditorDivider()
+            }
+
             kindPicker
 
             SimpleLayerEditorDivider()
@@ -46,6 +65,25 @@ struct OverlayLayerControls: View {
         .onAppear(perform: loadOverlays)
         .onChange(of: params.kind) { _, newKind in
             selectedKind = newKind
+        }
+        .task(id: AssetCheckKey(name: params.overlayName, enabled: params.enabled)) {
+            let layer = CompositionLayer.overlay(params)
+            missingAsset = await Task.detached(priority: .userInitiated) {
+                LayerAssetCheck.missingAssets(in: [layer]).first
+            }.value
+        }
+    }
+
+    private func selectOverlay(_ overlay: TextureFrameProvider.OverlayInfo) {
+        var p = params
+        p.overlayName = overlay.id
+        p.kind = overlay.kind
+        onChange(p)
+    }
+
+    private func openOverlaysFolder() {
+        if let dir = TextureFrameProvider.ensureUserOverlayDirectory() {
+            NSWorkspace.shared.open(dir)
         }
     }
 
@@ -119,9 +157,7 @@ struct OverlayLayerControls: View {
     private var openFolderButton: some View {
         SidebarFullWidthRow("Library") {
             Button {
-                if let dir = TextureFrameProvider.ensureUserOverlayDirectory() {
-                    NSWorkspace.shared.open(dir)
-                }
+                openOverlaysFolder()
             } label: {
                 Label("Open Overlays Folder", systemImage: "folder")
                     .font(AppFont.controlLabel)
@@ -135,10 +171,7 @@ struct OverlayLayerControls: View {
 
     private func overlayThumb(_ overlay: TextureFrameProvider.OverlayInfo) -> some View {
         Button {
-            var p = params
-            p.overlayName = overlay.id
-            p.kind = overlay.kind
-            onChange(p)
+            selectOverlay(overlay)
         } label: {
             AsyncOverlayThumbnail(overlay: overlay, isSelected: params.overlayName == overlay.id)
         }

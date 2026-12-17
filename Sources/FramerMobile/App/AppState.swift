@@ -148,6 +148,8 @@ final class AppState {
         var importedCount = 0
         var failedPresetCount = 0
         var failedFileCount = 0
+        // Imports never overwrite: collisions (same ID or name) are saved as copies.
+        var known = (try? presetStore.list()) ?? presets
         for url in urls {
             let hasScopedAccess = url.startAccessingSecurityScopedResource()
             defer {
@@ -160,8 +162,12 @@ final class AppState {
                 let decodedPresets = try presetStore.decodeImportData(data)
                 for preset in decodedPresets {
                     do {
-                        try presetStore.save(preset)
-                        importedCount += 1
+                        // nil = exact duplicate of an existing preset; nothing to add.
+                        if let saved = try presetStore.importPreset(preset, resolution: .keepBoth, among: known) {
+                            known.removeAll { $0.id == saved.id }
+                            known.append(saved)
+                            importedCount += 1
+                        }
                     } catch {
                         failedPresetCount += 1
                     }

@@ -69,12 +69,6 @@ struct PresetPreviewCard: View {
 
                     Spacer(minLength: 0)
 
-                    if outputNote != nil {
-                        Image(systemName: "doc.badge.gearshape")
-                            .font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(Color.text2)
-                    }
-
                     if isActive {
                         if isModified {
                             Circle()
@@ -85,6 +79,21 @@ struct PresetPreviewCard: View {
                             .font(.system(size: 11, weight: .semibold))
                             .foregroundStyle(Color.accent)
                     }
+                }
+
+                // Spelled out, not an icon: applying this preset changes output
+                // settings (format, quality, metadata), which must be unmissable.
+                if let outputNote {
+                    HStack(alignment: .firstTextBaseline, spacing: 3) {
+                        Image(systemName: "doc.badge.gearshape")
+                            .font(.system(size: 9, weight: .semibold))
+                        Text(outputNote)
+                            .font(AppFont.body(9))
+                            .lineLimit(2)
+                            .multilineTextAlignment(.leading)
+                    }
+                    .foregroundStyle(Color.text2)
+                    .accessibilityHidden(true)
                 }
             }
             .padding(metrics.expandedBodyInset)

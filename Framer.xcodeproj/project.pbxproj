@@ -105,6 +105,7 @@
 		AA43BBC52E8EC44FCDEA0FAB /* PresetStrip.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DDCA19609CC41C63AACE7A7 /* PresetStrip.swift */; };
 		ACE03A4F476559249F4CD807 /* AspectRatioControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0859CECE81502B4737B983F /* AspectRatioControls.swift */; };
 		AE8F271EFAECBE9C1AA52A1C /* SidebarEnvironmentTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 580D78E9F4D73889390700DA /* SidebarEnvironmentTests.swift */; };
+		B3901F22D191937127375AD7 /* ExportActionLayoutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA837961EC630261F065BE7E /* ExportActionLayoutTests.swift */; };
 		B4A1B551F2C9370D7663CAEC /* FramerCommands.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20010735E58CE243ED6744A /* FramerCommands.swift */; };
 		B90B27EE75085D90D476E0E7 /* AppLifecycle.swift in Sources */ = {isa = PBXBuildFile; fileRef = EEA921D2C26DBABCC5F72587 /* AppLifecycle.swift */; };
 		BC69608602C442BBEAF573C0 /* DitherLayerControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8C59E3FA8BC4378AA2486323 /* DitherLayerControls.swift */; };
@@ -115,6 +116,7 @@
 		BFD769720511AA5C17E887CB /* ZoomIndicator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4DE56DAAC5828B812648B0F7 /* ZoomIndicator.swift */; };
 		C37E4F0ACEACE1B0C38A0A44 /* FramerCore in Frameworks */ = {isa = PBXBuildFile; productRef = 485E1F7CDB2606E54DEE58BD /* FramerCore */; };
 		C6640178BAD465279A9CB6E5 /* DitherControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95B8154709C97CC73DFFBC45 /* DitherControls.swift */; };
+		CA269C2EB305D360F81EBB6B /* PresetImportAndMetadataTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 69EE0DDFCAE3916C30E3D7BA /* PresetImportAndMetadataTests.swift */; };
 		CDA49784CCB36DE7E9608702 /* SidebarMetricsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C09A4DE3276B25184A9769BF /* SidebarMetricsTests.swift */; };
 		CE5315A6BAE8455E632B5836 /* PresetOperationUXTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 182F4910673FFA5D2D0531C9 /* PresetOperationUXTests.swift */; };
 		CF28941A4D80B122DAE24484 /* CanvasLayerControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2A83CB3918A1EE6625E6CF0 /* CanvasLayerControls.swift */; };
@@ -135,6 +137,7 @@
 		F5D1DD1CAB1F21B5555C5E33 /* FilmstripKeyboardPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F119198A2E9683570F688BD /* FilmstripKeyboardPolicy.swift */; };
 		F759843CE1F0172BFC9FF229 /* BorderControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = D86633E16A2493D249B0366F /* BorderControls.swift */; };
 		F89754262F08F10882B773EA /* SidebarMetricsEnvironment.swift in Sources */ = {isa = PBXBuildFile; fileRef = DE1FE2E9D507D47BFC56C2E1 /* SidebarMetricsEnvironment.swift */; };
+		F9524F2A58DCAD7C146788A7 /* ExportRequestAggregationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E60408B0AECADE210CA90A22 /* ExportRequestAggregationTests.swift */; };
 		F9B688E42F2EBDF2268206F9 /* ExportPreferencesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 37EA0AB0D7B3E872B946580F /* ExportPreferencesTests.swift */; };
 		FC5BB028D5897E5F76991EA5 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8154A40DD384301E5946B867 /* ContentView.swift */; };
 		FC79FBDAF4E782AEE11A281A /* StyledSlider.swift in Sources */ = {isa = PBXBuildFile; fileRef = 124FCD0A6152E9E3838DD5A1 /* StyledSlider.swift */; };
@@ -212,6 +215,7 @@
 		64DCA5495F4E52EE9549C498 /* FramerMobileApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FramerMobileApp.swift; sourceTree = "<group>"; };
 		698051BBA81FC643D0AF94C7 /* InspectorOutputControlStateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InspectorOutputControlStateTests.swift; sourceTree = "<group>"; };
 		69843CE860C9D64774BF6A76 /* ExifInfoBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExifInfoBar.swift; sourceTree = "<group>"; };
+		69EE0DDFCAE3916C30E3D7BA /* PresetImportAndMetadataTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PresetImportAndMetadataTests.swift; sourceTree = "<group>"; };
 		6D197EDA0DFA50E42761ED47 /* ShareExporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareExporter.swift; sourceTree = "<group>"; };
 		6E90506DBDDD67C8090A61E9 /* ShareExportTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareExportTests.swift; sourceTree = "<group>"; };
 		71665FD0A4B2C243C7182D15 /* PreviewViewModelLifecycleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreviewViewModelLifecycleTests.swift; sourceTree = "<group>"; };
@@ -244,6 +248,7 @@
 		A81F4578C02785541D03DE8E /* FramerMobileTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = FramerMobileTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		A8E704CEA7DD5812C7E8E102 /* SidebarLayoutPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SidebarLayoutPolicyTests.swift; sourceTree = "<group>"; };
 		A9D4D6D84523CC9466E3CF9D /* framer */ = {isa = PBXFileReference; lastKnownFileType = folder; name = framer; path = .; sourceTree = SOURCE_ROOT; };
+		AA837961EC630261F065BE7E /* ExportActionLayoutTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExportActionLayoutTests.swift; sourceTree = "<group>"; };
 		AF1AFA1E768D2A7B8991C8FA /* ZoomIndicator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ZoomIndicator.swift; sourceTree = "<group>"; };
 		B16338D6414DE0340B3BABA3 /* CollapsibleSidebarSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CollapsibleSidebarSection.swift; sourceTree = "<group>"; };
 		B1EC2164F8A3DF317311D2C8 /* textures */ = {isa = PBXFileReference; lastKnownFileType = folder; name = textures; path = assets/textures; sourceTree = SOURCE_ROOT; };
@@ -271,6 +276,7 @@
 		E05384DCC32E626992A3B111 /* ShaderControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShaderControls.swift; sourceTree = "<group>"; };
 		E10895844DB37CA8A8B045A4 /* AppLifecycleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppLifecycleTests.swift; sourceTree = "<group>"; };
 		E4A8C555BBECD2011E74D76D /* FramerApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FramerApp.swift; sourceTree = "<group>"; };
+		E60408B0AECADE210CA90A22 /* ExportRequestAggregationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExportRequestAggregationTests.swift; sourceTree = "<group>"; };
 		E9C5B94609C95B9A3045D44C /* ShaderLayerControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShaderLayerControls.swift; sourceTree = "<group>"; };
 		EB6E8A8442D81994991589AE /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		EBB5F2F1E2A0DE99DC5BC5C5 /* FilmstripView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilmstripView.swift; sourceTree = "<group>"; };
@@ -357,14 +363,17 @@
 				06B59EC462E09D4A0A8A367E /* AppStateUndoTests.swift */,
 				0C7A121FB19997914C45F7AA /* CanvasScrollPolicyTests.swift */,
 				01EF65EB1520BFE66525A8E0 /* DesktopInteractionUXTests.swift */,
+				AA837961EC630261F065BE7E /* ExportActionLayoutTests.swift */,
 				B921FC2E06F70F722374CB57 /* ExportBarSummaryTests.swift */,
 				D65241D5BEF36A4260FA9360 /* ExportJobRetryTests.swift */,
 				37EA0AB0D7B3E872B946580F /* ExportPreferencesTests.swift */,
+				E60408B0AECADE210CA90A22 /* ExportRequestAggregationTests.swift */,
 				8D366DD4B72BBFAE3803BD1D /* FilmstripKeyboardPolicyTests.swift */,
 				698051BBA81FC643D0AF94C7 /* InspectorOutputControlStateTests.swift */,
 				5EC113704BA8AB06C96F87E1 /* LayerPanelRowLayoutTests.swift */,
 				8F4005057620F710FB3C5103 /* LayerPanelRowStateResolverTests.swift */,
 				4141BA6939979B2C11F208A2 /* MotionTests.swift */,
+				69EE0DDFCAE3916C30E3D7BA /* PresetImportAndMetadataTests.swift */,
 				182F4910673FFA5D2D0531C9 /* PresetOperationUXTests.swift */,
 				DF0D5CD48FC4441172220087 /* PresetPreviewRenderKeyTests.swift */,
 				71665FD0A4B2C243C7182D15 /* PreviewViewModelLifecycleTests.swift */,
@@ -909,14 +918,17 @@
 				6AD0FABB4F79387271507530 /* AppStateUndoTests.swift in Sources */,
 				1F37453F9835073B2F6EF7B3 /* CanvasScrollPolicyTests.swift in Sources */,
 				0A6D4D6AC2806684ADD18632 /* DesktopInteractionUXTests.swift in Sources */,
+				B3901F22D191937127375AD7 /* ExportActionLayoutTests.swift in Sources */,
 				12236F85B2DAF991EBFE2DAD /* ExportBarSummaryTests.swift in Sources */,
 				8A2FA381EE3F68A9D589EBE8 /* ExportJobRetryTests.swift in Sources */,
 				F9B688E42F2EBDF2268206F9 /* ExportPreferencesTests.swift in Sources */,
+				F9524F2A58DCAD7C146788A7 /* ExportRequestAggregationTests.swift in Sources */,
 				20098BC1DDE289DC6A901FD2 /* FilmstripKeyboardPolicyTests.swift in Sources */,
 				BD2F6A5D479CEB7072CBE89E /* InspectorOutputControlStateTests.swift in Sources */,
 				F336B59AD1AE14EA68028F9D /* LayerPanelRowLayoutTests.swift in Sources */,
 				8B0B4CEE3882DC2ED4FBA8B3 /* LayerPanelRowStateResolverTests.swift in Sources */,
 				9FE3A254B4117A4519217ED5 /* MotionTests.swift in Sources */,
+				CA269C2EB305D360F81EBB6B /* PresetImportAndMetadataTests.swift in Sources */,
 				CE5315A6BAE8455E632B5836 /* PresetOperationUXTests.swift in Sources */,
 				BD3F5FF532F0A6B4AD5FB1CF /* PresetPreviewRenderKeyTests.swift in Sources */,
 				7E2AB0E272826F543B864CC6 /* PreviewViewModelLifecycleTests.swift in Sources */,

@@ -12,9 +12,11 @@ struct PresetStrip: View {
     @State private var pendingUpdate: Preset?
 
     private func apply(_ preset: Preset) {
-        appState.currentConfig = preset.config
+        // "Strip metadata" is sticky: a preset may turn it on, never silently off.
+        let applied = PresetApplication.config(applying: preset.config, over: appState.currentConfig)
+        appState.currentConfig = applied
         appState.activePresetName = preset.name
-        appState.appliedPresetConfig = preset.config
+        appState.appliedPresetConfig = applied
     }
 
     @ViewBuilder

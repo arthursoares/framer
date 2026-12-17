@@ -54,6 +54,8 @@ final class AppState {
         }
     }
     private var reservedExportPaths: Set<String> = []
+    /// Export requests whose folder was already opened in Finder.
+    @ObservationIgnored private var revealedExportRequests: Set<UUID> = []
 
     /// Cached preset-preview thumbnails. A separate `@Observable` instance so
     /// writes during a background render batch invalidate only views that
@@ -131,15 +133,19 @@ final class AppState {
     }
 
     /// Applies a preset as one undoable step ("Undo Apply Preset").
+    ///
+    /// "Strip metadata" is sticky: a preset can turn it on but never off, so
+    /// picking a look can't silently re-enable EXIF in exports.
     func applyPreset(_ preset: Preset) {
-        if preset.config != currentConfig {
+        let applied = PresetApplication.config(applying: preset.config, over: currentConfig)
+        if applied != currentConfig {
             rememberPresetContext(for: currentConfig)
             pendingConfigUndoName = "Apply Preset"
         }
-        currentConfig = preset.config
+        currentConfig = applied
         activePresetName = preset.name
-        appliedPresetConfig = preset.config
-        rememberPresetContext(for: preset.config)
+        appliedPresetConfig = applied
+        rememberPresetContext(for: applied)
     }
 
     /// The undo step name for the config change being reported (nil → generic).
@@ -248,18 +254,55 @@ final class AppState {
         }
     }
 
+    /// The user's answer to an import collision.
+    struct ImportConflictDecision {
+        var resolution: PresetImportResolution
+        /// Use `resolution` for every further collision in this import without asking again.
+        var applyToRemaining = false
+    }
+
+    /// Asks how to resolve an import collision. Injectable so tests never block
+    /// on a modal alert; the default shows Keep Both / Replace / Skip.
+    @ObservationIgnored var resolveImportConflict: @MainActor (PresetImportConflict) -> ImportConflictDecision = { conflict in
+        AppState.promptForImportConflict(conflict)
+    }
+
+    /// Imports preset files without ever silently overwriting: a preset that
+    /// collides with an existing one (same ID or name) is resolved by the user.
     func importPresets(from urls: [URL]) {
         var importedCount = 0
+        var skippedCount = 0
         var failedPresetCount = 0
         var failedFileCount = 0
+        var known = (try? presetStore.list()) ?? presets
+        var rememberedResolution: PresetImportResolution?
         for url in urls {
             do {
                 let data = try Data(contentsOf: url)
                 let decodedPresets = try presetStore.decodeImportData(data)
                 for preset in decodedPresets {
                     do {
-                        try presetStore.save(preset)
-                        importedCount += 1
+                        var resolution = PresetImportResolution.keepBoth
+                        if let conflict = presetStore.importConflict(for: preset, among: known) {
+                            if conflict.isIdentical {
+                                skippedCount += 1
+                                continue
+                            }
+                            if let remembered = rememberedResolution {
+                                resolution = remembered
+                            } else {
+                                let decision = resolveImportConflict(conflict)
+                                resolution = decision.resolution
+                                if decision.applyToRemaining { rememberedResolution = resolution }
+                            }
+                        }
+                        if let saved = try presetStore.importPreset(preset, resolution: resolution, among: known) {
+                            known.removeAll { $0.id == saved.id }
+                            known.append(saved)
+                            importedCount += 1
+                        } else {
+                            skippedCount += 1
+                        }
                     } catch {
                         failedPresetCount += 1
                     }
@@ -272,20 +315,67 @@ final class AppState {
         if importedCount > 0 {
             guard loadPresets(reportFailure: true) else { return }
         }
+        let skippedNote = skippedCount > 0 ? " \(skippedCount) skipped." : ""
         if failedPresetCount > 0 || failedFileCount > 0 {
             let title = importedCount > 0 ? "Some Presets Weren’t Imported" : "Presets Not Imported"
             let message: String
             if importedCount > 0 {
-                message = "Imported \(importedCount) \(importedCount == 1 ? "preset" : "presets"). \(Self.importFailureDescription(failedPresets: failedPresetCount, failedFiles: failedFileCount))"
+                message = "Imported \(importedCount) \(importedCount == 1 ? "preset" : "presets"). \(Self.importFailureDescription(failedPresets: failedPresetCount, failedFiles: failedFileCount))\(skippedNote)"
             } else if failedPresetCount == 0, failedFileCount == 1 {
-                message = "The selected file couldn’t be imported."
+                message = "The selected file couldn’t be imported.\(skippedNote)"
             } else if failedPresetCount == 1, failedFileCount == 0 {
-                message = "The preset couldn’t be imported."
+                message = "The preset couldn’t be imported.\(skippedNote)"
             } else {
-                message = "No presets were imported. \(Self.importFailureDescription(failedPresets: failedPresetCount, failedFiles: failedFileCount))"
+                message = "No presets were imported. \(Self.importFailureDescription(failedPresets: failedPresetCount, failedFiles: failedFileCount))\(skippedNote)"
             }
             presetOperationAlert = PresetOperationAlert(title: title, message: message)
+        } else if importedCount > 0 || skippedCount > 0 {
+            presetOperationAlert = PresetOperationAlert(
+                title: importedCount > 0 ? "Presets Imported" : "No Presets Imported",
+                message: Self.importSummary(imported: importedCount, skipped: skippedCount)
+            )
         }
+    }
+
+    /// "Imported 3 presets · 1 skipped"
+    static func importSummary(imported: Int, skipped: Int) -> String {
+        var text = "Imported \(imported) \(imported == 1 ? "preset" : "presets")"
+        if skipped > 0 { text += " · \(skipped) skipped" }
+        return text
+    }
+
+    private static func promptForImportConflict(_ conflict: PresetImportConflict) -> ImportConflictDecision {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        let name = conflict.incoming.name
+        if !conflict.canReplace {
+            alert.messageText = "“\(name)” can’t replace an existing file"
+            alert.informativeText = "A file for this preset is already in your presets folder and can’t be read. Keep Both imports it as a separate preset and leaves the existing file untouched."
+        } else if conflict.idConflict {
+            alert.messageText = "“\(name)” is already in your presets"
+            alert.informativeText = "You already have this preset. Keep Both imports it as a separate preset. Replace overwrites any changes you made."
+        } else {
+            alert.messageText = "A preset named “\(name)” already exists"
+            alert.informativeText = "Keep Both imports it under a new name. Replace overwrites the existing preset."
+        }
+        alert.addButton(withTitle: "Keep Both")
+        let replace = alert.addButton(withTitle: "Replace")
+        replace.hasDestructiveAction = true
+        replace.isEnabled = conflict.canReplace
+        alert.addButton(withTitle: "Skip")
+        alert.showsSuppressionButton = true
+        alert.suppressionButton?.title = "Apply to all remaining conflicts"
+
+        let resolution: PresetImportResolution
+        switch alert.runModal() {
+        case .alertSecondButtonReturn: resolution = .replace
+        case .alertThirdButtonReturn: resolution = .skip
+        default: resolution = .keepBoth
+        }
+        return ImportConflictDecision(
+            resolution: resolution,
+            applyToRemaining: alert.suppressionButton?.state == .on
+        )
     }
 
     private static func importFailureDescription(failedPresets: Int, failedFiles: Int) -> String {
@@ -346,19 +436,51 @@ final class AppState {
 
     // MARK: - Export
 
-    func exportItems(_ items: [PhotoItem], to directory: URL) {
-        exportItems(items, to: directory, config: currentConfig, suffix: Self.exportSuffix(presetName: activePresetName))
+    /// Every export entry point takes a `request` ID. Jobs that share one are
+    /// reported together (aggregate progress and result, one Finder reveal, one
+    /// "Retry Failed"). Callers that issue several calls for one user action
+    /// (e.g. current settings + presets) pass the same ID to each.
+    @discardableResult
+    func exportItems(_ items: [PhotoItem], to directory: URL, request: UUID = UUID()) -> UUID {
+        exportItems(items, to: directory, config: currentConfig, suffix: Self.exportSuffix(presetName: activePresetName), request: request)
+        return request
     }
 
-    func exportItems(_ items: [PhotoItem], to directory: URL, withPresets presetConfigs: [(name: String, config: ProcessingConfig)]) {
+    @discardableResult
+    func exportItems(
+        _ items: [PhotoItem],
+        to directory: URL,
+        withPresets presetConfigs: [(name: String, config: ProcessingConfig)],
+        request: UUID = UUID()
+    ) -> UUID {
         for (name, config) in presetConfigs {
             let suffix = Self.exportSuffix(presetName: name)
-            exportItems(items, to: directory, config: config, suffix: suffix)
+            exportItems(items, to: directory, config: config, suffix: suffix, request: request)
+        }
+        return request
+    }
+
+    /// Retries every failed job of one export request (see `retryJob`).
+    func retryFailedExports(inRequest request: UUID) {
+        for job in exportQueue where job.requestID == request {
+            if case .failed = job.status { retryJob(job) }
         }
     }
 
-    private func exportItems(_ items: [PhotoItem], to directory: URL, config: ProcessingConfig, suffix: String) {
+    /// Opens the request's folder once, when the whole request has finished
+    /// without failures or cancellation and the preference is on. A request
+    /// that later succeeds through "Retry Failed" reveals then, still once.
+    private func revealFinishedRequest(_ request: UUID, directory: URL) {
+        guard !revealedExportRequests.contains(request),
+              ExportRequestSummary(requestID: request, jobs: exportQueue).outcome == .succeeded,
+              ExportPreferences.opensFinderAfterExport(defaults: defaults) else { return }
+        revealedExportRequests.insert(request)
+        revealFolder(directory)
+    }
+
+    private func exportItems(_ items: [PhotoItem], to directory: URL, config: ProcessingConfig, suffix: String, request: UUID) {
         var job = ExportJob(items: items, config: config, outputDirectory: directory, label: suffix)
+        job.groupID = request
         do {
             job.destinations = try Self.plannedOutputURLs(
                 for: items, config: config, directory: directory, suffix: suffix,
@@ -391,6 +513,8 @@ final class AppState {
         exportQueue[queueIndex].status = .running
         exportQueue[queueIndex].failures = []
         exportQueue[queueIndex].completedCount = alreadyDone
+        // A retry run only re-runs failed items; everything else succeeded before.
+        exportQueue[queueIndex].succeededCount = alreadyDone
         exportQueue[queueIndex].progress = total == 0 ? 0 : Double(alreadyDone) / Double(total)
 
         // `.utility` priority avoids the same CoreGraphics priority inversion
@@ -405,7 +529,7 @@ final class AppState {
                 reservedExportPaths.subtract(paths)
             }
             let maxConcurrency = Self.recommendedExportConcurrency(itemCount: indices.count)
-            var completed = alreadyDone
+            var succeeded = alreadyDone
             var failures: [ExportItemFailure] = []
 
             await withTaskGroup(of: ExportItemOutcome.self) { group in
@@ -439,35 +563,45 @@ final class AppState {
                 // Seed initial batch up to max concurrency
                 for _ in 0..<min(maxConcurrency, indices.count) { enqueueNext() }
 
-                // Drain results and feed remaining items one-for-one
+                // Drain results and feed remaining items one-for-one. Every
+                // outcome is recorded, also after a cancel: items already in
+                // flight still finish (or fail), and what happened to them must
+                // not be lost. A cancelled outcome means "not attempted".
                 for await outcome in group {
-                    if Task.isCancelled {
-                        group.cancelAll()
-                        break
+                    switch outcome {
+                    case .succeeded: succeeded += 1
+                    case .failed(let failure): failures.append(failure)
+                    case .cancelled: break
                     }
-
-                    completed += 1
-                    if case .failed(let failure) = outcome { failures.append(failure) }
+                    let attempted = succeeded + failures.count
 
                     if let qIdx = exportQueue.firstIndex(where: { $0.id == jobId }) {
-                        exportQueue[qIdx].completedCount = completed
-                        exportQueue[qIdx].progress = Double(completed) / Double(total)
+                        exportQueue[qIdx].succeededCount = succeeded
+                        exportQueue[qIdx].failures = failures.sorted { $0.index < $1.index }
+                        exportQueue[qIdx].completedCount = attempted
+                        exportQueue[qIdx].progress = Double(attempted) / Double(total)
                     }
 
-                    enqueueNext()
+                    if Task.isCancelled {
+                        group.cancelAll()   // no further items are started
+                    } else {
+                        enqueueNext()
+                    }
                 }
             }
 
             if let qIdx = exportQueue.firstIndex(where: { $0.id == jobId }) {
-                if Task.isCancelled {
+                let sortedFailures = failures.sorted { $0.index < $1.index }
+                exportQueue[qIdx].succeededCount = succeeded
+                exportQueue[qIdx].failures = sortedFailures
+                exportQueue[qIdx].completedCount = succeeded + failures.count
+                if Task.isCancelled || succeeded + failures.count < total {
+                    // Cancelled — never reported as done, and never reveals the folder.
                     exportQueue[qIdx].status = .cancelled
                 } else if failures.isEmpty {
                     exportQueue[qIdx].status = .done
-                    if ExportPreferences.opensFinderAfterExport(defaults: defaults) {
-                        revealFolder(directory)
-                    }
+                    revealFinishedRequest(exportQueue[qIdx].requestID, directory: directory)
                 } else {
-                    exportQueue[qIdx].failures = failures.sorted { $0.index < $1.index }
                     exportQueue[qIdx].status = .failed("\(failures.count) of \(total) failed")
                 }
             }
@@ -699,6 +833,10 @@ final class AppState {
         startRun(jobID: current.id, indices: failures.map(\.index))
     }
 
+    /// Marks the job cancelled at once; the still-running task keeps recording
+    /// what finished or failed in flight (`succeededCount` / `failures`) and
+    /// then confirms `.cancelled`. A cancelled job is not retryable: `retryJob`
+    /// only re-runs `.failed` jobs, so unattempted files are never marked done.
     func cancelJob(_ job: ExportJob) {
         guard case .running = job.status else { return }
         exportTasks[job.id]?.cancel()
@@ -765,12 +903,26 @@ struct ExportJob: Identifiable {
     let outputDirectory: URL
     var label: String?
     var progress: Double = 0
+    /// Files attempted so far (written or failed). Progress only: use
+    /// `succeededCount` / `failures` for what actually happened.
     var completedCount: Int = 0
+    /// Files written successfully, including those a retry run inherits from
+    /// the earlier run. Authoritative for a `.cancelled` job; `.done` and
+    /// `.failed` jobs are derived from their item count and `failures`.
+    var succeededCount: Int = 0
     var status: JobStatus = .queued
     /// Planned output path for each item, reserved when the job starts.
     var destinations: [URL] = []
-    /// Per-item errors from the latest run; empty unless `status` is `.failed`.
+    /// Per-item errors from the latest run. Kept when the run is cancelled, so
+    /// a failed file is never mistaken for an exported or a not-attempted one.
     var failures: [ExportItemFailure] = []
+    /// The export request (one user action) this job belongs to; several jobs
+    /// share it when a request writes one version per preset. Nil for jobs
+    /// created outside `AppState.exportItems`.
+    var groupID: UUID?
+
+    /// Grouping key: the request, or the job itself when it has none.
+    var requestID: UUID { groupID ?? id }
 
     enum JobStatus: Equatable {
         case queued, running, done, cancelled, failed(String)
