@@ -85,9 +85,20 @@ final class FrameProcessorTests: XCTestCase {
         config.layers = [resize]
         try await processor.process(input: sampleURL, output: output, config: config)
         let baseline = try Data(contentsOf: output)
+        let baselinePixels = pixelData(for: try loadCGImage(from: output))
+
+        // ImageIO can serialize the same IPTC fields in different orders.
+        func iptc(in data: Data) throws -> NSDictionary {
+            let source = try XCTUnwrap(CGImageSourceCreateWithData(data as CFData, nil))
+            let props = try XCTUnwrap(CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [String: Any])
+            return try XCTUnwrap(props[kCGImagePropertyIPTCDictionary as String] as? NSDictionary)
+        }
+
         config.layers = [resize, disabled]
+        XCTAssertNil(config.adaptiveJPEG)
         try await processor.process(input: sampleURL, output: output, config: config)
-        XCTAssertEqual(try Data(contentsOf: output), baseline)
+        XCTAssertEqual(pixelData(for: try loadCGImage(from: output)), baselinePixels)
+        XCTAssertEqual(try iptc(in: Data(contentsOf: output)), try iptc(in: baseline))
 
         let target = CompositionLayer.adaptiveJPEG(.init(mode: .targetSize, targetKB: 80))
         config.layers = [.adaptiveJPEG(.init(mode: .preserve)), target, resize, disabled]
