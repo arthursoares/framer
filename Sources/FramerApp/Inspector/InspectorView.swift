@@ -32,6 +32,13 @@ struct InspectorView: View {
     var body: some View {
         SidebarShell {
             VStack(alignment: .leading, spacing: 16) {
+                // The filmstrip looks per-photo, but there is one editing
+                // configuration for the whole session. Say so once there's
+                // more than one photo for it to be confused about.
+                if appState.library.count > 1 {
+                    sharedSettingsNote
+                }
+
                 // Presets section (collapsible; collapsed state shows the
                 // active preset banner inline if one is applied)
                 presetsSection
@@ -92,7 +99,20 @@ struct InspectorView: View {
         )
     }
 
+    // MARK: - Shared Settings Note
+
+    private var sharedSettingsNote: some View {
+        Text("These settings apply to every photo you export.")
+            .font(AppFont.controlLabel)
+            .foregroundStyle(Color.text3)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
     // MARK: - Presets Section
+
+    /// Room left for `CollapsibleSidebarSection`'s disclosure chevron (9pt
+    /// glyph + header spacing) so the header Save button sits just before it.
+    private static let presetsHeaderChevronClearance: CGFloat = 18
 
     private var presetsSection: some View {
         CollapsibleSidebarSection(
@@ -104,6 +124,13 @@ struct InspectorView: View {
             if let presetName = appState.activePresetName {
                 activePresetSummary(presetName)
             }
+        }
+        // "Save Preset" lives in the header so it's reachable whether the
+        // section is open, folded, or showing every preset. Overlaid rather
+        // than built into the header because the header is one toggle button.
+        .overlay(alignment: .topTrailing) {
+            PresetHeaderSaveButton()
+                .padding(.trailing, Self.presetsHeaderChevronClearance)
         }
     }
 
