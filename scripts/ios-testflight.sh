@@ -9,10 +9,19 @@
 #   ASC_KEY_PATH=~/.appstoreconnect/private_keys/AuthKey_XXXX.p8 \
 #   ASC_KEY_ID=XXXX ASC_ISSUER_ID=xxxxxxxx-... scripts/ios-testflight.sh
 #
-# Bump CURRENT_PROJECT_VERSION in project.yml (then `xcodegen generate`)
-# before every upload after the first: build numbers must increase.
+# Tagged releases upload from CI (.github/workflows/testflight.yml, build
+# numbers 101+). This script is for ad-hoc builds: the build number defaults
+# to YYYYMMDD.HHMM so it always sorts above CI builds of the same version.
+# Override with BUILD_NUMBER=...; the version comes from project.yml.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+
+build_number="${BUILD_NUMBER:-$(date +%Y%m%d.%H%M)}"
+
+# Xcode's IPA step runs /usr/bin/rsync -E, which starts the receiving rsync
+# from PATH. Homebrew's rsync 3.x rejects --extended-attributes ("Copy
+# failed"), so keep the system rsync first for the export.
+export PATH="/usr/bin:$PATH"
 
 auth=()
 if [[ -n "${ASC_KEY_PATH:-}${ASC_KEY_ID:-}${ASC_ISSUER_ID:-}" ]]; then
@@ -30,7 +39,8 @@ export_dir="$(mktemp -d)/FramerMobile-export"
 xcodebuild archive \
   -project Framer.xcodeproj -scheme FramerMobile -configuration Release \
   -destination 'generic/platform=iOS' -archivePath "$archive" \
-  -allowProvisioningUpdates ${auth[@]+"${auth[@]}"}
+  -allowProvisioningUpdates ${auth[@]+"${auth[@]}"} \
+  CURRENT_PROJECT_VERSION="$build_number"
 
 xcodebuild -exportArchive \
   -archivePath "$archive" \
