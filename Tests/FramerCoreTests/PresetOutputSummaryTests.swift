@@ -21,11 +21,27 @@ final class PresetOutputSummaryTests: XCTestCase {
         XCTAssertEqual(PresetOutputSummary.description(applying: preset, over: .default), "Sets output: JPEG 80%")
     }
 
-    func test_exifStrippingIsReportedInBothDirections() {
+    func test_exifStrippingIsReportedOnlyWhenApplyingTurnsItOn() {
         var strips = ProcessingConfig.default
         strips.noMetadata = true
-        XCTAssertEqual(PresetOutputSummary.changes(applying: strips, over: .default), ["strips EXIF"])
-        XCTAssertEqual(PresetOutputSummary.changes(applying: .default, over: strips), ["keeps EXIF"])
+        XCTAssertEqual(PresetOutputSummary.changes(applying: strips, over: .default), ["removes metadata"])
+        XCTAssertEqual(PresetOutputSummary.changes(applying: strips, over: strips), [])
+    }
+
+    func test_neverReportsKeepsExifBecauseStrippingIsSticky() {
+        var strips = ProcessingConfig.default
+        strips.noMetadata = true
+        // Applying a keep-EXIF preset over a stripping config leaves stripping on: no note.
+        XCTAssertEqual(PresetOutputSummary.changes(applying: .default, over: strips), [])
+        XCTAssertNil(PresetOutputSummary.description(applying: .default, over: strips))
+    }
+
+    func test_formatChangeStillReportedWhileStickyStrippingHolds() {
+        var strips = ProcessingConfig.default
+        strips.noMetadata = true
+        var preset = ProcessingConfig.default
+        preset.outputFormat = .png
+        XCTAssertEqual(PresetOutputSummary.description(applying: preset, over: strips), "Sets output: PNG")
     }
 
     func test_formatAndExifAreCombined() {
@@ -34,7 +50,7 @@ final class PresetOutputSummaryTests: XCTestCase {
         preset.noMetadata = true
         XCTAssertEqual(
             PresetOutputSummary.description(applying: preset, over: .default),
-            "Sets output: PNG, strips EXIF"
+            "Sets output: PNG, removes metadata"
         )
     }
 }
