@@ -87,7 +87,7 @@ targets:
         product: FramerCore
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.arthursoares.FramerMobile
+        PRODUCT_BUNDLE_IDENTIFIER: com.arthursoares.FramerApp
         # iPhone-only for the first TestFlight: iPad multitasking requires all
         # orientations (or UIRequiresFullScreen), and the app is portrait-only.
         TARGETED_DEVICE_FAMILY: "1"
