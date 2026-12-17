@@ -13,12 +13,22 @@ public enum PresetOutputSummary {
     /// Empty when applying the preset leaves the output settings untouched.
     public static func changes(applying preset: ProcessingConfig, over current: ProcessingConfig) -> [String] {
         var phrases: [String] = []
-        if preset.outputFormat != current.outputFormat {
+        let next = preset.adaptiveJPEG
+        let previous = current.adaptiveJPEG
+        // Compare effective output, not the UUID or an inactive size budget.
+        let changesPolicy = next?.mode != previous?.mode ||
+            (next?.mode == .targetSize && next?.targetKB != previous?.targetKB)
+        if preset.outputFormat != current.outputFormat || changesPolicy {
             switch preset.outputFormat {
             case .png:
                 phrases.append("PNG")
             case .jpeg(let quality):
-                phrases.append("JPEG \(quality)%")
+                if let next {
+                    let mode = CompositionLayer.adaptiveJPEG(next).layerSummary
+                    phrases.append("Adaptive JPEG · \(mode) (max \(quality)%)")
+                } else {
+                    phrases.append("JPEG \(quality)%")
+                }
             }
         }
         if preset.noMetadata != current.noMetadata {

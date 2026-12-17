@@ -55,6 +55,86 @@ final class FrameProcessorTests: XCTestCase {
         XCTAssertLessThan(max(compact.width, compact.height), max(full.width, full.height))
     }
 
+    func test_adaptiveJPEG_doesNotAffectPreviewOrPNGBeforeResize() async throws {
+        let processor = FrameProcessor()
+        var config = ProcessingConfig.default
+        config.layers = [.resize(.init(maxWidth: 480, maxHeight: 480))]
+        let reference = try await processor.previewCGImage(for: sampleURL, config: config)
+        let output = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID()).png")
+        defer { try? FileManager.default.removeItem(at: output) }
+        config.outputFormat = .png
+        try await processor.process(input: sampleURL, output: output, config: config)
+        let png = try loadCGImage(from: output)
+
+        config.layers?.insert(.adaptiveJPEG(.init(mode: .targetSize, targetKB: 1)), at: 0)
+        XCTAssertNil(config.adaptiveJPEG)
+        try await processor.process(input: sampleURL, output: output, config: config)
+        XCTAssertEqual(pixelData(for: try loadCGImage(from: output)), pixelData(for: png))
+        config.outputFormat = .jpeg(quality: 100)
+        let preview = try await processor.previewCGImage(for: sampleURL, config: config)
+        XCTAssertEqual(pixelData(for: preview), pixelData(for: reference))
+    }
+
+    func test_adaptiveJPEG_usesFinalPixelsLastEnabledLayerAndRealByteCount() async throws {
+        let processor = FrameProcessor()
+        let output = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID()).jpg")
+        defer { try? FileManager.default.removeItem(at: output) }
+        var config = ProcessingConfig.default
+        let resize = CompositionLayer.resize(.init(maxWidth: 800, maxHeight: 800))
+        let disabled = CompositionLayer.adaptiveJPEG(.init(enabled: false, mode: .targetSize, targetKB: 1))
+        config.layers = [resize]
+        try await processor.process(input: sampleURL, output: output, config: config)
+        let baseline = try Data(contentsOf: output)
+        let baselinePixels = pixelData(for: try loadCGImage(from: output))
+
+        // ImageIO can serialize the same IPTC fields in different orders.
+        func iptc(in data: Data) throws -> NSDictionary {
+            let source = try XCTUnwrap(CGImageSourceCreateWithData(data as CFData, nil))
+            let props = try XCTUnwrap(CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [String: Any])
+            return try XCTUnwrap(props[kCGImagePropertyIPTCDictionary as String] as? NSDictionary)
+        }
+
+        config.layers = [resize, disabled]
+        XCTAssertNil(config.adaptiveJPEG)
+        try await processor.process(input: sampleURL, output: output, config: config)
+        XCTAssertEqual(pixelData(for: try loadCGImage(from: output)), baselinePixels)
+        XCTAssertEqual(try iptc(in: Data(contentsOf: output)), try iptc(in: baseline))
+
+        let target = CompositionLayer.adaptiveJPEG(.init(mode: .targetSize, targetKB: 80))
+        config.layers = [.adaptiveJPEG(.init(mode: .preserve)), target, resize, disabled]
+        XCTAssertEqual(config.adaptiveJPEG?.id, target.id)
+        try await processor.process(input: sampleURL, output: output, config: config)
+        let encoded = try Data(contentsOf: output)
+        XCTAssertLessThan(encoded.count, baseline.count)
+        XCTAssertLessThanOrEqual(encoded.count, 80_000)
+        let image = try loadCGImage(from: output)
+        XCTAssertEqual(image.width, 800)
+        XCTAssertEqual(image.height, 529)
+        let source = try XCTUnwrap(CGImageSourceCreateWithData(encoded as CFData, nil))
+        let props = try XCTUnwrap(CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [String: Any])
+        let exif = props[kCGImagePropertyExifDictionary as String] as? [String: Any]
+        XCTAssertNotNil(exif?[kCGImagePropertyExifDateTimeOriginal as String])
+        XCTAssertEqual(exif?[kCGImagePropertyExifPixelXDimension as String] as? Int, 800)
+
+        config.noMetadata = true
+        config.layers = [resize]
+        try await processor.process(input: sampleURL, output: output, config: config)
+        let plainSize = try Data(contentsOf: output).count
+        var previousSize = plainSize
+        for mode in [AdaptiveJPEGMode.preserve, .balanced, .compact] {
+            config.layers = [resize, .adaptiveJPEG(.init(mode: mode))]
+            try await processor.process(input: sampleURL, output: output, config: config)
+            let data = try Data(contentsOf: output)
+            XCTAssertLessThanOrEqual(data.count, previousSize)
+            previousSize = data.count
+            let source = try XCTUnwrap(CGImageSourceCreateWithData(data as CFData, nil))
+            let props = try XCTUnwrap(CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [String: Any])
+            let exif = props[kCGImagePropertyExifDictionary as String] as? [String: Any]
+            XCTAssertNil(exif?[kCGImagePropertyExifDateTimeOriginal as String])
+        }
+        XCTAssertLessThan(previousSize, plainSize)
+    }
+
     func loadCGImage(from url: URL) throws -> CGImage {
         guard
             let source = CGImageSourceCreateWithURL(url as CFURL, nil),

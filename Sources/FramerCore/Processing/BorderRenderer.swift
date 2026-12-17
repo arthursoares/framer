@@ -222,7 +222,7 @@ public enum BorderRenderer {
                     mode: params.blendMode, opacity: params.opacity
                 )
 
-            case .gpuEffect:
+            case .gpuEffect, .adaptiveJPEG:
                 break
             }
             i += 1

@@ -245,6 +245,10 @@ public enum YAMLConfig {
         var gpu_glitch_color_bleed: Double?
         var gpu_glitch_scanlines: Double?
         var gpu_glitch_tracking_error: Double?
+        // adaptive_jpeg layer. `mode` is preserve | balanced | compact |
+        // target_size; `target_kb` is decimal kilobytes.
+        var mode: String?
+        var target_kb: Int?
     }
 
     public static func encode(_ config: ProcessingConfig) throws -> String {
@@ -510,6 +514,30 @@ public enum YAMLConfig {
             schema.gpu_effect_kind = p.kind.rawValue
             encodeGPUEffectParams(p.params, into: &schema)
             return schema
+
+        case .adaptiveJPEG(let p):
+            var schema = YAMLLayerSchema(type: "adaptive_jpeg")
+            if !p.enabled { schema.enabled = false }
+            schema.mode = encodeAdaptiveJPEGMode(p.mode)
+            schema.target_kb = p.targetKB
+            return schema
+        }
+    }
+
+    private static func encodeAdaptiveJPEGMode(_ mode: AdaptiveJPEGMode) -> String {
+        switch mode {
+        case .targetSize: return "target_size"
+        default: return mode.rawValue
+        }
+    }
+
+    /// Unknown modes fall back to `.balanced` so a preset written by a
+    /// newer build still loads. Accepts the Swift raw value `targetSize` too.
+    private static func decodeAdaptiveJPEGMode(_ raw: String?) -> AdaptiveJPEGMode {
+        switch raw {
+        case "target_size", "targetSize": return .targetSize
+        case let r?: return AdaptiveJPEGMode(rawValue: r) ?? .balanced
+        case nil: return .balanced
         }
     }
 
@@ -698,6 +726,13 @@ public enum YAMLConfig {
                 enabled: enabled,
                 kind: kind,
                 params: decodeGPUEffectParams(kind: kind, schema: schema)
+            ))
+
+        case "adaptive_jpeg":
+            return .adaptiveJPEG(AdaptiveJPEGLayerParams(
+                enabled: enabled,
+                mode: decodeAdaptiveJPEGMode(schema.mode),
+                targetKB: schema.target_kb ?? AdaptiveJPEGLayerParams.defaultTargetKB
             ))
 
         default:

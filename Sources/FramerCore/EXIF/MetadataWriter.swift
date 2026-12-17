@@ -11,7 +11,8 @@ public enum MetadataWriter {
         format: OutputFormat,
         sourceURL: URL,
         borderStyle: BorderStyle,
-        preserveMetadata: Bool
+        preserveMetadata: Bool,
+        adaptiveJPEG: AdaptiveJPEGLayerParams? = nil
     ) throws {
         let utType: CFString
 
@@ -67,6 +68,24 @@ public enum MetadataWriter {
             var iptc = (properties[iptcKey] as? [String: Any]) ?? [:]
             iptc[keywordsKey] = keywords
             properties[iptcKey] = iptc
+        }
+
+        if case .jpeg(let quality) = format, let adaptiveJPEG, adaptiveJPEG.enabled {
+            // Every candidate includes the final metadata, so its byte count is
+            // the actual file size. Never re-encode the winning JPEG.
+            let data = try AdaptiveJPEGEncoder.encode(image, ceiling: quality, settings: adaptiveJPEG) { q in
+                let buffer = NSMutableData()
+                guard let dest = CGImageDestinationCreateWithData(buffer, utType, 1, nil) else { return nil }
+                var options = properties
+                options[kCGImageDestinationLossyCompressionQuality as String] = Double(q) / 100
+                CGImageDestinationAddImage(dest, image, options as CFDictionary)
+                guard CGImageDestinationFinalize(dest) else { return nil }
+                return buffer as Data
+            }
+            guard let data else { throw FramerError.encodingFailed(url) }
+            try Task.checkCancellation()
+            try data.write(to: url, options: .atomic)
+            return
         }
 
         guard let dest = CGImageDestinationCreateWithURL(url as CFURL, utType, 1, nil) else {
