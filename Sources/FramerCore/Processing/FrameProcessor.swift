@@ -29,11 +29,47 @@ public actor FrameProcessor {
         } else {
             previewMax = computedMax
         }
+        // Only ENABLED GPU effects force the full-resolution preview path; a
+        // hidden effect renders nothing, so it must not change how the rest of
+        // the stack is previewed.
         let containsGPUEffect = config.layers?.contains { layer in
-            if case .gpuEffect = layer { return true }
+            if case .gpuEffect = layer { return layer.isEnabled }
             return false
         } ?? false
-        let cgImage = containsGPUEffect ? rotated : downscale(rotated, maxDimension: previewMax)
+
+        // Choose the working image from the EXPORT OUTPUT size, not the source
+        // size. Every layer is linear in geometry once the source and the
+        // absolute-pixel layer params are scaled by the same factor `s`, so the
+        // preview is exactly export × s. Picking s so the export output's long
+        // side lands on `previewMax` gives a preview whose pixel size is
+        // min(previewMax, export size) — not a source-sized image that a
+        // canvas/resize layer then shrinks to a handful of pixels.
+        //
+        // A resize layer is a geometry reset (its output size does not depend
+        // on the input's scale), so stacks containing one use two scales: the
+        // layers before it are bounded by the preview budget, the resize and
+        // everything after it by the export size. See
+        // `BorderRenderer.PreviewScalePlan` (canvas is deliberately not a reset).
+        //
+        //   - GPU-effect stacks stay full-resolution (s = 1) and downscale at
+        //     the end, because bucket shaders are resolution-dependent.
+        //   - Legacy configs without `layers` keep the source-sized downscale;
+        //     that path has no geometryScale support.
+        let cgImage: CGImage
+        var scalePlan: BorderRenderer.PreviewScalePlan?
+        if containsGPUEffect {
+            cgImage = rotated
+        } else if let layers = config.layers {
+            let plan = BorderRenderer.previewScalePlan(
+                for: layers,
+                inputSize: CGSize(width: rotated.width, height: rotated.height),
+                previewMax: previewMax
+            )
+            scalePlan = plan
+            cgImage = plan.preScale < 1 ? downscale(rotated, scale: plan.preScale) : rotated
+        } else {
+            cgImage = downscale(rotated, maxDimension: previewMax)
+        }
         try Task.checkCancellation()
         let exif = exifData(for: url)
 
@@ -54,11 +90,28 @@ public actor FrameProcessor {
         //     `previewMax` here scaled GPU-effect cells by full/320 instead
         //     of full/computedMax, and nil made CPU patterns render
         //     native-pixel on a 320px image).
-        let layerPreviewBase: Int?
-        if containsGPUEffect || previewMax != computedMax {
-            layerPreviewBase = computedMax
-        } else {
-            layerPreviewBase = nil
+        //
+        // Layers carry absolute-pixel sizes (padding, pixel borders, canvas,
+        // resize, caption font/offsets) authored against the full-resolution
+        // photo that export renders. When the working image was downscaled
+        // above, shrink those sizes by the same factor so frame proportions
+        // match the export. The GPU-effect path renders at full resolution
+        // and downscales at the end, so it is already proportional (scale 1).
+        let preScale = Self.geometryScale(working: cgImage, original: rotated)
+        // Layers from the first resize onward run at the plan's post scale;
+        // without a resize there is a single scale (the measured one).
+        let resetIndex = scalePlan?.resetIndex
+        let postScale = resetIndex != nil ? (scalePlan?.postScale ?? preScale) : preScale
+
+        // When a layer runs at full scale (small export output, e.g. a 1080×1350
+        // canvas from a 6000px photo) it renders at export resolution, so
+        // scale-sensitive layers must see the same base export gives them;
+        // `nil` would sample them at native-pixel rate on a full-size image.
+        let canvasBase = computedMax
+        func layerScaling(at index: Int) -> (geometryScale: Double, previewBase: Int?) {
+            let scale = (resetIndex.map { index >= $0 } ?? false) ? postScale : preScale
+            let base: Int? = (containsGPUEffect || previewMax != computedMax || scale == 1) ? canvasBase : nil
+            return (scale, base)
         }
 
         let borderResult: BorderResult
@@ -68,7 +121,8 @@ public actor FrameProcessor {
                 to: cgImage,
                 sourceImage: cgImage,
                 exif: exif,
-                previewBaseDimension: layerPreviewBase,
+                previewBaseDimension: nil,
+                layerScaling: layerScaling(at:),
                 sourceIdentity: url.lastPathComponent
             )
         } else {
@@ -158,12 +212,22 @@ public actor FrameProcessor {
         sourceImage: CGImage,
         exif: ExifData,
         previewBaseDimension: Int?,
+        geometryScale: Double = 1,
+        layerScaling: ((Int) -> (geometryScale: Double, previewBase: Int?))? = nil,
         sourceIdentity: String? = nil
     ) throws -> BorderResult {
         var result = BorderResult(image: image, imageOrigin: nil, imageSize: nil)
 
-        for layer in layers {
+        for (index, layer) in layers.enumerated() {
             try Task.checkCancellation()
+            // Per-layer scale (preview with a resize reset) or the uniform one.
+            let scaling: (geometryScale: Double, previewBase: Int?) =
+                layerScaling?(index) ?? (geometryScale: geometryScale, previewBase: previewBaseDimension)
+
+            // Hidden layers render nothing. BorderRenderer.applyLayers filters
+            // its own layers, but `.gpuEffect` is dispatched here, so the
+            // check must happen before any renderer dispatch.
+            guard layer.isEnabled else { continue }
 
             switch layer {
             case .adaptiveJPEG:
@@ -201,13 +265,26 @@ public actor FrameProcessor {
                     to: result.image,
                     sourceImage: sourceImage,
                     exif: exif,
-                    previewBaseDimension: previewBaseDimension,
+                    previewBaseDimension: scaling.previewBase,
+                    geometryScale: scaling.geometryScale,
                     sourceIdentity: sourceIdentity
                 )
             }
         }
 
         return result
+    }
+
+    /// Ratio of the (possibly downscaled) working image to the full-resolution
+    /// rotated source — the factor by which absolute-pixel layer sizes must be
+    /// shrunk for a preview to match export proportions. Exactly 1 when the
+    /// working image IS the full-resolution image (export, GPU-effect preview,
+    /// small photos).
+    static func geometryScale(working: CGImage, original: CGImage) -> Double {
+        let workingLong = max(working.width, working.height)
+        let originalLong = max(original.width, original.height)
+        guard originalLong > 0, workingLong < originalLong else { return 1 }
+        return Double(workingLong) / Double(originalLong)
     }
 
     /// Compute preview downscale target based on layer requirements.
@@ -290,6 +367,23 @@ public actor FrameProcessor {
         ctx.rotate(by: -radians)
         ctx.draw(image, in: CGRect(x: -CGFloat(image.width) / 2, y: -CGFloat(image.height) / 2,
                                     width: CGFloat(image.width), height: CGFloat(image.height)))
+        return ctx.makeImage() ?? image
+    }
+
+    /// Uniformly scales an image by `scale` (< 1). Truncates to whole pixels
+    /// exactly like `downscale(_:maxDimension:)`, so a stack whose export size
+    /// equals the source size (no size-changing layers) previews at precisely
+    /// the dimensions it always did.
+    private func downscale(_ image: CGImage, scale: Double) -> CGImage {
+        guard scale < 1 else { return image }
+        let newW = max(1, Int(Double(image.width) * scale))
+        let newH = max(1, Int(Double(image.height) * scale))
+        guard let ctx = CGContext(data: nil, width: newW, height: newH,
+                                  bitsPerComponent: 8,
+                                  bytesPerRow: 0,
+                                  space: image.colorSpace ?? CGColorSpaceCreateDeviceRGB(),
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return image }
+        ctx.draw(image, in: CGRect(x: 0, y: 0, width: newW, height: newH))
         return ctx.makeImage() ?? image
     }
 

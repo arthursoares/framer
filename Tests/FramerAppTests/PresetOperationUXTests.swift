@@ -64,8 +64,11 @@ final class PresetOperationUXTests: XCTestCase {
         state.appliedPresetConfig = active.config
 
         let imported = Preset(name: "Imported", config: .default)
-        let validURL = directory.appendingPathComponent("valid.json")
-        let invalidURL = directory.appendingPathComponent("invalid.json")
+        // Source files live outside the store: a .json inside it would itself
+        // be listed as an existing preset and make the import an exact duplicate.
+        let sourceDirectory = try temporaryDirectory()
+        let validURL = sourceDirectory.appendingPathComponent("valid.json")
+        let invalidURL = sourceDirectory.appendingPathComponent("invalid.json")
         try JSONEncoder().encode(imported).write(to: validURL)
         try Data("not json".utf8).write(to: invalidURL)
 

@@ -11,15 +11,20 @@ import Foundation
 public enum PresetOutputSummary {
     /// The phrases for each output setting where `preset` differs from `current`.
     /// Empty when applying the preset leaves the output settings untouched.
+    ///
+    /// Computed against the config that applying would actually produce
+    /// (`PresetApplication`): "Strip metadata" is sticky, so a preset that keeps
+    /// EXIF never reports "keeps EXIF" over a config that is stripping.
     public static func changes(applying preset: ProcessingConfig, over current: ProcessingConfig) -> [String] {
+        let applied = PresetApplication.config(applying: preset, over: current)
         var phrases: [String] = []
-        let next = preset.adaptiveJPEG
+        let next = applied.adaptiveJPEG
         let previous = current.adaptiveJPEG
         // Compare effective output, not the UUID or an inactive size budget.
         let changesPolicy = next?.mode != previous?.mode ||
             (next?.mode == .targetSize && next?.targetKB != previous?.targetKB)
-        if preset.outputFormat != current.outputFormat || changesPolicy {
-            switch preset.outputFormat {
+        if applied.outputFormat != current.outputFormat || changesPolicy {
+            switch applied.outputFormat {
             case .png:
                 phrases.append("PNG")
             case .jpeg(let quality):
@@ -31,13 +36,14 @@ public enum PresetOutputSummary {
                 }
             }
         }
-        if preset.noMetadata != current.noMetadata {
-            phrases.append(preset.noMetadata ? "strips EXIF" : "keeps EXIF")
+        // Stripping can only turn on when applying; it is never switched off.
+        if applied.noMetadata && !current.noMetadata {
+            phrases.append("removes metadata")
         }
         return phrases
     }
 
-    /// A one-line description such as "Sets output: PNG, strips EXIF", or nil
+    /// A one-line description such as "Sets output: PNG, removes metadata", or nil
     /// when the preset's output settings already match `current`.
     public static func description(applying preset: ProcessingConfig, over current: ProcessingConfig) -> String? {
         let phrases = changes(applying: preset, over: current)
