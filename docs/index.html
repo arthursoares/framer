@@ -27,7 +27,7 @@
   <a class="skip-link" href="#main">Skip to content</a>
 
   <header class="site-header wrap">
-    <a class="wordmark" href="./" aria-label="Framer home"><span class="frame-mark" aria-hidden="true"></span>framer<span class="version">v3.0.0</span></a>
+    <a class="wordmark" href="./" aria-label="Framer home"><span class="frame-mark" aria-hidden="true"></span>framer<span class="version">v3.1.0</span></a>
     <nav class="site-nav" aria-label="Main">
       <a href="#looks">Looks</a>
       <a href="#download">Download</a>
@@ -41,13 +41,13 @@
     <section class="hero wrap" aria-labelledby="hero-title">
       <div class="hero-head">
         <div class="hero-title">
-          <p class="eyebrow reveal reveal-1"><span class="status-dot" aria-hidden="true"></span>Photo finishing for Mac · v3.0.0</p>
+          <p class="eyebrow reveal reveal-1"><span class="status-dot" aria-hidden="true"></span>Photo finishing for Mac · v3.1.0</p>
           <h1 id="hero-title" class="reveal reveal-2">Give your photos a proper <em>finish.</em></h1>
         </div>
         <div class="hero-aside reveal reveal-3">
           <p class="intro">Frame a photo, add film grain and captions, then save the look for a whole series. Edit on your Mac or apply a preset from the command line.</p>
           <div class="actions">
-            <a class="button primary" href="https://github.com/arthursoares/framer/releases/download/v3.0.0/Framer-v3.0.0-macos-universal.zip">Download for Mac <span class="button-meta">334 MB</span></a>
+            <a class="button primary" href="https://github.com/arthursoares/framer/releases/download/v3.1.0/Framer-v3.1.0-macos-universal.zip">Download for Mac <span class="button-meta">335 MB</span></a>
             <a class="button secondary" href="#looks">See the looks <span class="arrow" aria-hidden="true">↓</span></a>
           </div>
           <p class="availability">Free and open source. macOS 14 or later, Apple Silicon and Intel. The app isn’t notarized, so the first launch needs one extra step — <a href="#download">see how to install</a>.</p>
@@ -185,14 +185,14 @@
 
         <aside class="ios-card" aria-labelledby="ios-title">
           <a class="phone" href="media/app-ios.png" aria-label="Open the full-size screenshot of Framer for iPhone">
-            <img src="media/app-ios.png" width="1206" height="2622" loading="lazy" decoding="async" alt="Framer's in-development iPhone editor showing the coast photograph in a white border, Before and After controls, and a layer list with Border, Padding, and Caption.">
+            <img src="media/app-ios.png" width="1206" height="2622" loading="lazy" decoding="async" alt="Framer’s iPhone editor showing the coast photograph in a white border, Before and After controls, and a layer list with Border, Padding, and Caption.">
           </a>
           <div>
-            <span class="badge"><span class="status-dot" aria-hidden="true"></span>In development</span>
+            <span class="badge"><span class="status-dot" aria-hidden="true"></span>TestFlight beta</span>
             <h3 id="ios-title">Framer for iPhone</h3>
-            <p>The same image engine in an interface made for touch. The iOS app is still in development and isn’t on the App Store.</p>
-            <p>Curious? Build it from source with Xcode for iOS 17 or later — <a href="#source-build">see the steps</a>.</p>
-            <p class="mono-label">Simulator screenshot · source build</p>
+            <p>The same image engine in an interface made for touch. Framer for iPhone is in a private, invite-only TestFlight beta and isn’t on the App Store.</p>
+            <p>Anyone can still build it from source with Xcode for iOS 17 or later — <a href="#source-build">see the steps</a>.</p>
+            <p class="mono-label">Simulator screenshot · development build</p>
           </div>
         </aside>
       </div>
@@ -213,15 +213,15 @@
             <h3 id="mac-title">Framer for Mac</h3>
             <p>The complete app for macOS 14 or later, on Apple Silicon and Intel. Textures, fonts, and Metal shaders are included — no source checkout needed.</p>
             <div class="actions">
-              <a class="button primary" href="https://github.com/arthursoares/framer/releases/download/v3.0.0/Framer-v3.0.0-macos-universal.zip">Download v3.0.0 <span class="button-meta">334 MB</span></a>
-              <a class="button secondary" href="https://github.com/arthursoares/framer/releases/download/v3.0.0/Framer-v3.0.0-macos-universal.zip.sha256">Checksum <span class="arrow" aria-hidden="true">↓</span></a>
+              <a class="button primary" href="https://github.com/arthursoares/framer/releases/download/v3.1.0/Framer-v3.1.0-macos-universal.zip">Download v3.1.0 <span class="button-meta">335 MB</span></a>
+              <a class="button secondary" href="https://github.com/arthursoares/framer/releases/download/v3.1.0/Framer-v3.1.0-macos-universal.zip.sha256">Checksum <span class="arrow" aria-hidden="true">↓</span></a>
             </div>
             <p class="small-note">This build is ad-hoc signed. It isn’t signed with a Developer ID or notarized by Apple, and it isn’t sandboxed. Presets are saved in <code>~/Library/Application Support/Framer/presets/</code>.</p>
           </div>
           <div>
             <p class="command-intro">Put both files in one folder, then verify and unpack:</p>
-            <div class="code-block" data-label="Terminal"><button class="copy-button" type="button" data-copy="mac-command" hidden>Copy</button><pre><code id="mac-command">shasum -a 256 -c Framer-v3.0.0-macos-universal.zip.sha256
-ditto -x -k Framer-v3.0.0-macos-universal.zip ./Framer-download</code></pre></div>
+            <div class="code-block" data-label="Terminal"><button class="copy-button" type="button" data-copy="mac-command" hidden>Copy</button><pre><code id="mac-command">shasum -a 256 -c Framer-v3.1.0-macos-universal.zip.sha256
+ditto -x -k Framer-v3.1.0-macos-universal.zip ./Framer-download</code></pre></div>
             <p class="small-note">Move <code>Framer.app</code> from <code>Framer-download</code> to your Applications folder.</p>
             <details>
               <summary>If macOS blocks the first launch</summary>
@@ -239,10 +239,10 @@ ditto -x -k Framer-v3.0.0-macos-universal.zip ./Framer-download</code></pre></di
           <p class="eyebrow">For batches / Terminal</p>
           <h3 id="cli-title">The command-line tool</h3>
           <p>An unsigned <code>framer</code> executable for Apple Silicon Macs on macOS 14 or later. It renders the same layer stacks as the app.</p>
-          <p class="text-links"><a href="https://github.com/arthursoares/framer/releases/download/v3.0.0/framer-v3.0.0-macos-arm64.tar.gz">framer-v3.0.0-macos-arm64.tar.gz <span aria-hidden="true">↓</span></a><a href="https://github.com/arthursoares/framer/releases/download/v3.0.0/SHA256SUMS">SHA256SUMS <span aria-hidden="true">↓</span></a></p>
+          <p class="text-links"><a href="https://github.com/arthursoares/framer/releases/download/v3.1.0/framer-v3.1.0-macos-arm64.tar.gz">framer-v3.1.0-macos-arm64.tar.gz <span aria-hidden="true">↓</span></a><a href="https://github.com/arthursoares/framer/releases/download/v3.1.0/SHA256SUMS">SHA256SUMS <span aria-hidden="true">↓</span></a></p>
           <p class="command-intro">Download both into one folder, then run:</p>
           <div class="code-block" data-label="Terminal"><button class="copy-button" type="button" data-copy="cli-command" hidden>Copy</button><pre><code id="cli-command">shasum -a 256 -c SHA256SUMS
-tar -xzf framer-v3.0.0-macos-arm64.tar.gz
+tar -xzf framer-v3.1.0-macos-arm64.tar.gz
 ./framer --version</code></pre></div>
           <p class="small-note">Keep <code>framer_FramerCore.bundle</code> next to the executable — it holds the shaders and ASCII atlases. Texture overlays need the source assets.</p>
           <details>
@@ -277,7 +277,7 @@ open Framer.xcodeproj</code></pre></div>
   --config coast-film.yaml</code></pre></div>
       </div>
 
-      <p class="release-note"><strong>New in v3.0.0:</strong> safer exports, recoverable presets, and the complete Mac app as a release download. <a href="https://github.com/arthursoares/framer/releases/tag/v3.0.0">Read the release notes <span aria-hidden="true">↗</span></a></p>
+      <p class="release-note"><strong>New in v3.1.0:</strong> previews that match the export, Adaptive JPEG, safer preset import, clearer batch export, and the iPhone TestFlight beta. <a href="https://github.com/arthursoares/framer/releases/tag/v3.1.0">Read the release notes <span aria-hidden="true">↗</span></a></p>
     </section>
   </main>
 
