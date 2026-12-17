@@ -108,6 +108,142 @@ final class ShareExportTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: directory.path), "stale output must be removed")
     }
 
+    // MARK: - Partial failure decision
+
+    func test_renderReportsWhichPhotosFailedAndWhy() async throws {
+        let good = try makeJPEG(named: "good.jpg", width: 64, height: 48)
+        let missing = PhotoItem(url: good.deletingLastPathComponent().appendingPathComponent("missing.jpg"))
+
+        let result = await ShareExporter.render(
+            items: [PhotoItem(url: good), missing], config: .default, maxConcurrency: 2, onProgress: { _ in }
+        )
+        scratch.append(result.workDirectory)
+
+        XCTAssertEqual(result.files.count, 1)
+        XCTAssertEqual(result.failedCount, 1)
+        XCTAssertEqual(result.failures.map(\.fileName), ["missing.jpg"])
+        XCTAssertEqual(result.failures.map(\.itemID), [missing.id])
+        XCTAssertFalse(result.failures[0].reason.contains("/"), "reasons must not expose file paths")
+    }
+
+    func test_renderRefusesOversizedOutputAsAPerPhotoFailure() async throws {
+        let good = try makeJPEG(named: "ok.jpg", width: 64, height: 48)
+        var config = ProcessingConfig.default
+        config.layers = [.canvas(CanvasLayerParams(width: 12_000, height: 12_000))]
+
+        let result = await ShareExporter.render(
+            items: [PhotoItem(url: good)], config: config, maxConcurrency: 1, onProgress: { _ in }
+        )
+        scratch.append(result.workDirectory)
+
+        XCTAssertTrue(result.files.isEmpty)
+        XCTAssertEqual(result.failedCount, 1)
+        XCTAssertEqual(result.failures.map(\.fileName), ["ok.jpg"])
+        XCTAssertEqual(result.failures.first?.reason, "Output would be too large (144 megapixels).")
+    }
+
+    func test_shareRenderConcurrencyStaysBounded() {
+        XCTAssertEqual(ShareExporter.concurrency(itemCount: 0), 1)
+        XCTAssertEqual(ShareExporter.concurrency(itemCount: 1), 1)
+        XCTAssertEqual(ShareExporter.concurrency(itemCount: 50), 2)
+    }
+
+    func test_decisionSharesImmediatelyWhenEveryPhotoRendered() {
+        XCTAssertEqual(BatchShareCompletion.decision(okCount: 3, totalCount: 3, failures: []), .shareNow)
+        XCTAssertEqual(BatchShareCompletion.decision(okCount: 1, totalCount: 1, failures: []), .shareNow)
+    }
+
+    func test_decisionIsErrorOnlyWhenNothingRendered() {
+        let failure = ShareFailure(itemID: UUID(), fileName: "a.jpg", reason: "Couldn’t be opened.")
+        XCTAssertEqual(BatchShareCompletion.decision(okCount: 0, totalCount: 1, failures: [failure]), .allFailed)
+        XCTAssertEqual(BatchShareCompletion.decision(okCount: 0, totalCount: 4, failures: []), .allFailed)
+    }
+
+    func test_decisionAsksBeforeSharingPartialResults() {
+        let failures = [
+            ShareFailure(itemID: UUID(), fileName: "IMG_1.jpg", reason: "Couldn’t be opened."),
+            ShareFailure(itemID: UUID(), fileName: "IMG_2.jpg", reason: "Couldn’t be processed.")
+        ]
+        guard case .confirmPartial(let prompt) = BatchShareCompletion.decision(
+            okCount: 3, totalCount: 5, failures: failures
+        ) else { return XCTFail("expected a confirmation") }
+
+        XCTAssertEqual(prompt.title, "3 of 5 Photos Ready")
+        XCTAssertEqual(prompt.shareTitle, "Share 3 Photos")
+        XCTAssertEqual(prompt.retryTitle, "Retry Failed")
+        XCTAssertEqual(prompt.cancelTitle, "Cancel")
+        XCTAssertEqual(
+            prompt.message,
+            "2 photos couldn’t be prepared.\nIMG_1.jpg — Couldn’t be opened.\nIMG_2.jpg — Couldn’t be processed."
+        )
+    }
+
+    func test_confirmationListsAtMostThreeFailuresAndCountsTheRest() {
+        let failures = (1...5).map {
+            ShareFailure(itemID: UUID(), fileName: "IMG_\($0).jpg", reason: "Couldn’t be opened.")
+        }
+        let message = BatchShareCompletion.failureMessage(failedCount: 5, failures: failures)
+        XCTAssertEqual(message.split(separator: "\n").count, 5, "header + 3 names + summary")
+        XCTAssertTrue(message.hasPrefix("5 photos couldn’t be prepared."))
+        XCTAssertTrue(message.hasSuffix("and 2 more"))
+        XCTAssertFalse(message.contains("IMG_4.jpg"))
+
+        XCTAssertEqual(
+            BatchShareCompletion.failureMessage(failedCount: 1, failures: []),
+            "1 photo couldn’t be prepared."
+        )
+    }
+
+    func test_shareMenuCopyNamesTheBatchScope() {
+        XCTAssertNil(ShareScopeCopy.editsNote(photoCount: 0))
+        XCTAssertNil(ShareScopeCopy.editsNote(photoCount: 1))
+        XCTAssertEqual(ShareScopeCopy.editsNote(photoCount: 4), "Edits apply to all 4 photos")
+        XCTAssertEqual(ShareScopeCopy.allActionTitle(photoCount: 4), "Share All 4 Photos")
+        XCTAssertEqual(ShareScopeCopy.singleActionTitle, "Share")
+    }
+
+    func test_retryMergeKeepsRenderedPhotosAndReplacesFailures() {
+        let firstDirectory = URL(fileURLWithPath: "/tmp/first")
+        let retryDirectory = URL(fileURLWithPath: "/tmp/retry")
+        let stillFailing = ShareFailure(itemID: UUID(), fileName: "b.jpg", reason: "Couldn’t be opened.")
+        let original = PendingShare(
+            result: ShareRenderResult(
+                workDirectory: firstDirectory,
+                files: [URL(fileURLWithPath: "/tmp/first/a.jpg")],
+                failedCount: 2,
+                wasCancelled: false,
+                failures: [
+                    stillFailing,
+                    ShareFailure(itemID: UUID(), fileName: "c.jpg", reason: "Couldn’t be opened.")
+                ]
+            ),
+            totalCount: 3
+        )
+
+        let merged = original.merging(retry: ShareRenderResult(
+            workDirectory: retryDirectory,
+            files: [URL(fileURLWithPath: "/tmp/retry/c.jpg")],
+            failedCount: 1,
+            wasCancelled: false,
+            failures: [stillFailing]
+        ))
+
+        XCTAssertEqual(merged.files.map(\.lastPathComponent), ["a.jpg", "c.jpg"])
+        XCTAssertEqual(merged.failures, [stillFailing])
+        XCTAssertEqual(merged.workDirectories, [firstDirectory, retryDirectory])
+        XCTAssertNotEqual(merged.id, original.id)
+        XCTAssertEqual(
+            BatchShareCompletion.decision(
+                okCount: merged.files.count, totalCount: merged.totalCount, failures: merged.failures
+            ),
+            .confirmPartial(ShareConfirmationPrompt(
+                title: "2 of 3 Photos Ready",
+                message: "1 photo couldn’t be prepared.\nb.jpg — Couldn’t be opened.",
+                shareTitle: "Share 2 Photos"
+            ))
+        )
+    }
+
     // MARK: - Helpers
 
     private func makeJPEG(named name: String, width: Int, height: Int) throws -> URL {

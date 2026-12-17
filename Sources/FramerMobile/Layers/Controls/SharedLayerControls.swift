@@ -1,4 +1,5 @@
 import SwiftUI
+import ImageIO
 import FramerCore
 
 /// Mobile blend-mode + opacity picker used by every visual adjustment
@@ -87,6 +88,188 @@ struct SliderRow: View {
     }
 }
 
+
+// MARK: - Dimension input (Canvas, Resize, Aspect Ratio)
+
+/// Validation for typed pixel/ratio values. Only valid values reach the config,
+/// so a typo like "0" or "99999999" can never produce an empty or enormous export.
+enum DimensionInput {
+    /// Largest accepted width or height in pixels. 12 000 px (a 144 MP long
+    /// edge is already beyond any phone camera) keeps a typo from asking the
+    /// renderer for a canvas that cannot be allocated.
+    static let maxPixels = 12_000
+    static let pixelRange = 1...maxPixels
+
+    /// Largest output a render may produce, in pixels (50 MP). One RGBA buffer
+    /// costs 4 bytes per pixel (200 MB at the limit) and a layer stack holds
+    /// several of them at once, so a per-side limit alone still lets
+    /// 12 000 × 12 000 (576 MB per buffer) get the app killed for memory.
+    static let maxOutputPixels = 50_000_000
+
+    /// A photo already larger than the budget (48 MP phone cameras with a frame
+    /// added come to ~58 MP) may grow by this factor for border/padding, so
+    /// existing exports keep working while a typo cannot multiply the size.
+    static let frameGrowthAllowance = 1.25
+    /// Largest accepted side of a custom aspect ratio such as 16:9.
+    static let maxRatioTerm = 100
+    static let ratioRange = 1...maxRatioTerm
+
+    enum Result: Equatable {
+        case valid(Int)
+        /// Nothing typed yet; keep the last valid value without nagging.
+        case empty
+        case invalid(message: String)
+
+        var value: Int? {
+            if case .valid(let value) = self { return value }
+            return nil
+        }
+    }
+
+    /// `pairedValue` is the other side of a width × height pair; when given, the
+    /// product must stay within `maxOutputPixels`.
+    static func validate(
+        _ text: String,
+        range: ClosedRange<Int> = pixelRange,
+        unit: String = "px",
+        pairedValue: Int? = nil
+    ) -> Result {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return .empty }
+        let suffix = unit.isEmpty ? "" : " \(unit)"
+        guard let value = Int(trimmed) else {
+            return .invalid(message: "Enter a whole number.")
+        }
+        if value < range.lowerBound {
+            return .invalid(message: "Must be at least \(range.lowerBound)\(suffix).")
+        }
+        if value > range.upperBound {
+            return .invalid(message: "Must be \(range.upperBound)\(suffix) or less.")
+        }
+        if let pairedValue, value * pairedValue > maxOutputPixels {
+            return .invalid(message: "Width × height can be at most \(maxOutputPixels / 1_000_000) megapixels.")
+        }
+        return .valid(value)
+    }
+}
+
+/// Refuses renders whose output would be too large to hold in memory. This
+/// covers configs that never went through the size fields (presets, imports).
+enum OutputBudget {
+    /// The largest intermediate or final image the stack would produce, in pixels.
+    static func peakPixels(sourcePixels: CGSize, rotation: Int, layers: [CompositionLayer]) -> Int {
+        var size = sourcePixels
+        if ((rotation % 360) + 360) % 180 != 0 {
+            size = CGSize(width: size.height, height: size.width)
+        }
+        var peak = 0
+        for count in 1...max(1, layers.count) {
+            let result = BorderRenderer.outputSize(for: Array(layers.prefix(count)), inputSize: size)
+            peak = max(peak, Int(result.width) * Int(result.height))
+        }
+        return peak
+    }
+
+    /// The most pixels an export of a photo this large may produce.
+    static func allowedPixels(sourcePixels: CGSize) -> Int {
+        let grown = Int((sourcePixels.width * sourcePixels.height * DimensionInput.frameGrowthAllowance).rounded())
+        return max(DimensionInput.maxOutputPixels, grown)
+    }
+
+    /// A short user-facing reason if exporting would exceed the budget.
+    static func refusalReason(sourcePixels: CGSize, rotation: Int, layers: [CompositionLayer]) -> String? {
+        let peak = peakPixels(sourcePixels: sourcePixels, rotation: rotation, layers: layers)
+        guard peak > allowedPixels(sourcePixels: sourcePixels) else { return nil }
+        return "Output would be too large (\(peak / 1_000_000) megapixels)."
+    }
+
+    /// Reads the photo's header and checks the config against the budget.
+    /// Returns nil when fine or when the size can't be determined.
+    static func refusalReason(for url: URL, config: ProcessingConfig, rotation: Int) -> String? {
+        guard let layers = config.layers, !layers.isEmpty,
+              let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let width = properties[kCGImagePropertyPixelWidth] as? Int,
+              let height = properties[kCGImagePropertyPixelHeight] as? Int,
+              width > 0, height > 0 else { return nil }
+        var size = CGSize(width: width, height: height)
+        if (5...8).contains(properties[kCGImagePropertyOrientation] as? Int ?? 1) {
+            size = CGSize(width: size.height, height: size.width)
+        }
+        return refusalReason(sourcePixels: size, rotation: rotation, layers: layers)
+    }
+}
+
+/// A whole-number field that edits a config value only while the text is valid.
+/// Invalid text stays local with an inline message and the last valid value
+/// remains in the config; leaving the field restores the valid value.
+struct DimensionField: View {
+    let label: String
+    let value: Int
+    var range: ClosedRange<Int> = DimensionInput.pixelRange
+    var unit: String = "px"
+    /// The other side of a width × height pair, checked against the output budget.
+    var pairedValue: Int?
+    let onCommit: (Int) -> Void
+
+    @State private var text = ""
+    @State private var message: String?
+    @FocusState private var isFocused: Bool
+
+    var body: some View {
+        ControlRow(label: label) {
+            VStack(alignment: .leading, spacing: 4) {
+                TextField("", text: $text)
+                    .keyboardType(.numberPad)
+                    .textFieldStyle(.roundedBorder)
+                    .monospacedDigit()
+                    .focused($isFocused)
+                    .accessibilityLabel(label)
+                    .onChange(of: text) { _, newText in
+                        switch DimensionInput.validate(newText, range: range, unit: unit, pairedValue: pairedValue) {
+                        case .valid(let number):
+                            message = nil
+                            if number != value { onCommit(number) }
+                        case .empty:
+                            message = nil
+                        case .invalid(let problem):
+                            message = problem
+                        }
+                    }
+                if let message {
+                    Text(message)
+                        .font(AppFont.body(11))
+                        .foregroundStyle(Color.error)
+                        .accessibilityLabel("\(label): \(message)")
+                }
+            }
+        }
+        .onAppear { text = String(value) }
+        .onChange(of: value) { _, newValue in
+            // A preset button or undo changed the value from outside.
+            if DimensionInput.validate(text, range: range, unit: unit, pairedValue: pairedValue).value != newValue {
+                text = String(newValue)
+                message = nil
+            }
+        }
+        .onChange(of: isFocused) { _, focused in
+            if !focused {
+                text = String(value)
+                message = nil
+            }
+        }
+    }
+}
+
+enum KeyboardDismissal {
+    /// Ends editing in whichever field has the keyboard (the number pad has no Return key).
+    @MainActor
+    static func dismiss() {
+        UIApplication.shared.sendAction(
+            #selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil
+        )
+    }
+}
 
 // MARK: - Fill Picker (shared)
 

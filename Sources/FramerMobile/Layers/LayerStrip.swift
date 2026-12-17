@@ -47,9 +47,10 @@ struct LayerStrip: View {
                 }
 
                 ForEach(Array(layers.wrappedValue.enumerated()), id: \.element.id) { index, layer in
+                    let placement = dropPlacement(forRowAt: index, layerID: layer.id)
                     VStack(spacing: 0) {
-                        // Drop indicator above this row
-                        if dropTargetIndex == index {
+                        // Drop indicator where the layer will actually land
+                        if placement == .before {
                             dropIndicator
                         }
 
@@ -91,10 +92,12 @@ struct LayerStrip: View {
                                 .background(Color.surface3, in: RoundedRectangle(cornerRadius: CornerRadius.md))
                                 .overlay(RoundedRectangle(cornerRadius: CornerRadius.md).stroke(Color.accent.opacity(0.3), lineWidth: 1))
                                 .onAppear { draggingID = layer.id }
+                                // The preview goes away on drop and on cancel
+                                // (released outside any row), so this clears both.
+                                .onDisappear { clearDragState() }
                         }
                         .dropDestination(for: String.self) { items, _ in
-                            dropTargetIndex = nil
-                            draggingID = nil
+                            clearDragState()
                             guard let droppedStr = items.first,
                                   let droppedID = UUID(uuidString: droppedStr) else { return false }
                             return moveDroppedLayer(droppedID, to: layer.id)
@@ -103,15 +106,42 @@ struct LayerStrip: View {
                                 dropTargetIndex = targeted ? index : (dropTargetIndex == index ? nil : dropTargetIndex)
                             }
                         }
+
+                        if placement == .after {
+                            dropIndicator
+                        }
                     }
                     .id(layer.id)
                 }
 
-                addLayerButton
+                if appState.usesLegacyFrame {
+                    Text(EditorConfigDefaults.legacyFrameNotice)
+                        .font(AppFont.body(12))
+                        .foregroundStyle(Color.text3)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(12)
+                        .background(Color.surface2, in: RoundedRectangle(cornerRadius: CornerRadius.md))
+                } else {
+                    addLayerButton
+                }
             }
             .padding(.horizontal, 16)
         }
         .frame(maxHeight: dynamicTypeSize.isAccessibilitySize ? nil : 220)
+    }
+
+    /// Indicator side for the row being hovered, matching `LayerListMutation.move(_:to:)`.
+    private func dropPlacement(forRowAt index: Int, layerID: UUID) -> LayerDropPlacement? {
+        guard dropTargetIndex == index, let draggingID else { return nil }
+        return LayerListMutation.dropPlacement(
+            dragged: draggingID, target: layerID, in: layers.wrappedValue
+        )
+    }
+
+    /// Every way a drag can end (drop, cancel, failed drop) lands here.
+    private func clearDragState() {
+        draggingID = nil
+        dropTargetIndex = nil
     }
 
     private var dropIndicator: some View {
@@ -268,6 +298,12 @@ enum LayerMoveDirection: Equatable {
     case down
 }
 
+/// Which side of the hovered row a dragged layer will land on.
+enum LayerDropPlacement: Equatable {
+    case before
+    case after
+}
+
 enum LayerListMutation {
     @discardableResult
     static func toggleVisibility(of layerID: UUID, in layers: inout [CompositionLayer]) -> Bool {
@@ -297,6 +333,20 @@ enum LayerListMutation {
         let movedLayer = layers.remove(at: sourceIndex)
         layers.insert(movedLayer, at: targetIndex)
         return true
+    }
+
+    /// Where `move(_:to:)` puts `dragged` relative to `target`: dragging down
+    /// lands below the target row, dragging up lands above it. Nil when there is
+    /// no move (same row, or an unknown layer).
+    static func dropPlacement(
+        dragged: UUID,
+        target: UUID,
+        in layers: [CompositionLayer]
+    ) -> LayerDropPlacement? {
+        guard dragged != target,
+              let sourceIndex = layers.firstIndex(where: { $0.id == dragged }),
+              let targetIndex = layers.firstIndex(where: { $0.id == target }) else { return nil }
+        return sourceIndex < targetIndex ? .after : .before
     }
 
     @discardableResult

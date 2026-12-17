@@ -1,42 +1,244 @@
 import XCTest
 import CoreGraphics
+import ImageIO
+import UniformTypeIdentifiers
 import FramerCore
 @testable import FramerMobile
 
 @MainActor
 final class AppLifecycleRegressionTests: XCTestCase {
-    func test_editorFallbackLayersKeepStableIdentityWithoutChangingConfig() throws {
+    private var scratch: [URL] = []
+
+    override func tearDown() {
+        for url in scratch { try? FileManager.default.removeItem(at: url) }
+        scratch = []
+        super.tearDown()
+    }
+
+    // MARK: - Default layer stack
+
+    func test_newSessionStartsWithTheExplicitStackTheLayersTabShows() throws {
         let state = AppState()
-        let initialConfig = state.currentConfig
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.sortedKeys]
-        let initialEncoding = try encoder.encode(initialConfig)
+        let layers = try XCTUnwrap(state.currentConfig.layers, "the editor must not start on the legacy path")
 
-        let initialIDs = state.editorLayers.map(\.id)
-        XCTAssertFalse(initialIDs.isEmpty)
-        XCTAssertEqual(state.editorLayers.map(\.id), initialIDs)
-        XCTAssertEqual(state.currentConfig, initialConfig)
-        XCTAssertEqual(try encoder.encode(state.currentConfig), initialEncoding)
-        XCTAssertNil(state.currentConfig.layers)
+        XCTAssertEqual(layers.count, 2)
+        guard case .border(let border) = layers[0], case .padding(let padding) = layers[1] else {
+            return XCTFail("expected border then padding, got \(layers)")
+        }
+        XCTAssertEqual(border.thickness, .pixels(20))
+        XCTAssertEqual(border.color, .white)
+        XCTAssertEqual(padding.thickness, 150)
+        XCTAssertEqual(padding.fill, .color(.white))
+        XCTAssertFalse(layers.contains { if case .caption = $0 { return true } else { return false } })
 
-        var customizedLegacyConfig = ProcessingConfig.default
-        customizedLegacyConfig.padding = 37
-        let customizedEncoding = try encoder.encode(customizedLegacyConfig)
-        state.currentConfig = customizedLegacyConfig
-        state.activePresetName = "Legacy"
-        state.appliedPresetConfig = customizedLegacyConfig
+        // What the tab shows is exactly what renders, with stable identity.
+        XCTAssertEqual(state.editorLayers, layers)
+        XCTAssertEqual(state.editorLayers.map(\.id), layers.map(\.id))
+    }
 
-        XCTAssertEqual(state.editorLayers.map(\.id), initialIDs)
-        XCTAssertEqual(state.currentConfig, customizedLegacyConfig)
-        XCTAssertEqual(state.appliedPresetConfig, customizedLegacyConfig)
-        XCTAssertEqual(try encoder.encode(state.currentConfig), customizedEncoding)
-        XCTAssertNil(state.currentConfig.layers)
+    func test_firstEditChangesOnlyTheTouchedSetting() throws {
+        let state = AppState()
+        let before = state.currentConfig
+
+        var layers = state.editorLayers
+        guard case .padding(var padding) = layers[1] else { return XCTFail("expected padding") }
+        padding.thickness = 40
+        layers[1] = .padding(padding)
+        state.editorLayers = layers
+
+        var expected = before
+        expected.layers?[1] = .padding(padding)
+        XCTAssertEqual(state.currentConfig, expected)
+        XCTAssertEqual(state.editorLayers.count, 2, "editing must not materialize extra layers")
+        XCTAssertEqual(state.editorLayers[0], before.layers?[0])
+    }
+
+    func test_initialStackRendersLikeTheLegacyDefault() async throws {
+        let source = try makeSourcePNG()
+
+        let legacy = try await renderedPixels(.default, source: source)
+        let layered = try await renderedPixels(AppState().currentConfig, source: source)
+
+        XCTAssertEqual(layered.width, legacy.width)
+        XCTAssertEqual(layered.height, legacy.height)
+        XCTAssertEqual(layered.bytes, legacy.bytes)
+    }
+
+    // MARK: - Legacy presets
+
+    func test_legacyPresetIsConvertedOnceOnApplyAndRendersIdentically() async throws {
+        var legacy = ProcessingConfig.default
+        legacy.borderThickness = .pixels(35)
+        legacy.borderColor = .black
+        legacy.padding = 60
+        XCTAssertNil(legacy.layers)
+        let preset = Preset(name: "Legacy", config: legacy)
+        let state = AppState()
+
+        state.applyPreset(preset)
+
+        let layers = try XCTUnwrap(state.currentConfig.layers)
+        XCTAssertEqual(layers.count, 2)
+        XCTAssertEqual(state.editorLayers, layers)
+        XCTAssertEqual(state.appliedPresetConfig, state.currentConfig)
+        XCTAssertEqual(state.activePresetName, "Legacy")
         XCTAssertFalse(state.isPresetModified)
 
+        let source = try makeSourcePNG()
+        let before = try await renderedPixels(legacy, source: source)
+        let after = try await renderedPixels(state.currentConfig, source: source)
+        XCTAssertEqual(after.width, before.width)
+        XCTAssertEqual(after.height, before.height)
+        XCTAssertEqual(after.bytes, before.bytes)
+
+        // The first edit afterwards touches only that setting.
+        let applied = state.currentConfig
         state.editorLayers[0].isEnabled.toggle()
-        XCTAssertNotNil(state.currentConfig.layers)
         XCTAssertTrue(state.isPresetModified)
+        XCTAssertEqual(state.editorLayers.count, 2)
+        XCTAssertEqual(state.editorLayers[1], applied.layers?[1])
     }
+
+    func test_legacyDominantBackgroundConvertsToDominantPadding() async throws {
+        var legacy = ProcessingConfig.default
+        legacy.backgroundMode = .dominant
+        let converted = EditorConfigDefaults.editable(legacy)
+
+        guard case .padding(let padding)? = converted.layers?.last else { return XCTFail("expected padding") }
+        XCTAssertEqual(padding.fill, .dominantColor())
+
+        let source = try makeSourcePNG()
+        let before = try await renderedPixels(legacy, source: source)
+        let after = try await renderedPixels(converted, source: source)
+        XCTAssertEqual(after.bytes, before.bytes)
+    }
+
+    func test_presetsThatAlreadyHaveLayersAreAppliedUnchanged() {
+        var config = ProcessingConfig.default
+        config.layers = [.caption(CaptionLayerParams())]
+        let state = AppState()
+
+        state.applyPreset(Preset(name: "Captioned", config: config))
+
+        XCTAssertEqual(state.currentConfig, config)
+        XCTAssertEqual(state.editorLayers, config.layers)
+    }
+
+    func test_legacyInstagramFrameKeepsRenderingThroughTheLegacyPath() {
+        var config = ProcessingConfig.default
+        config.borderStyle = .instagram
+        let state = AppState()
+
+        state.applyPreset(Preset(name: "Instagram", config: config))
+
+        // No exact layer equivalent exists, so it is not approximated.
+        XCTAssertEqual(state.currentConfig, config)
+        XCTAssertNil(state.currentConfig.layers)
+        XCTAssertTrue(state.editorLayers.isEmpty)
+        XCTAssertTrue(state.usesLegacyFrame)
+
+        // Adding a layer would silently drop the frame, so edits are refused.
+        state.editorLayers = [.caption(CaptionLayerParams())]
+        XCTAssertEqual(state.currentConfig, config)
+        XCTAssertNil(state.currentConfig.layers)
+
+        // Applying a layered preset leaves the legacy frame and unlocks layers.
+        state.applyPreset(Preset(name: "Normal", config: .default))
+        XCTAssertFalse(state.usesLegacyFrame)
+        state.editorLayers.append(.caption(CaptionLayerParams()))
+        XCTAssertEqual(state.editorLayers.count, 3)
+    }
+
+    func test_addingPhotosSelectsTheFirstNewOne() {
+        let state = AppState()
+        let first = PhotoItem(url: URL(fileURLWithPath: "/tmp/a.jpg"))
+        let second = PhotoItem(url: URL(fileURLWithPath: "/tmp/b.jpg"))
+        let third = PhotoItem(url: URL(fileURLWithPath: "/tmp/c.jpg"))
+
+        state.addPhotos([])
+        XCTAssertEqual(state.selectedIndex, 0)
+
+        state.addPhotos([first])
+        XCTAssertEqual(state.selectedPhoto?.id, first.id)
+
+        state.addPhotos([second, third])
+        XCTAssertEqual(state.library.map(\.id), [first.id, second.id, third.id])
+        XCTAssertEqual(state.selectedPhoto?.id, second.id, "lands on the first photo just added")
+    }
+
+    func test_applyingAPresetReturnsFromBeforeToTheEditedImage() {
+        let state = AppState()
+        state.showingOriginal = true
+
+        state.applyPreset(Preset(name: "Any", config: .default))
+
+        XCTAssertFalse(state.showingOriginal)
+    }
+
+    func test_applyingAPresetNeverTurnsOffStripMetadata() {
+        let state = AppState()
+        state.currentConfig.noMetadata = true
+
+        state.applyPreset(Preset(name: "Keeps metadata", config: .default))
+
+        XCTAssertTrue(state.currentConfig.noMetadata)
+    }
+
+    // MARK: - Helpers
+
+    private func makeSourcePNG() throws -> URL {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("AppLifecycleRegressionTests-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        scratch.append(folder)
+        let width = 120, height = 80
+        let context = try XCTUnwrap(CGContext(
+            data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
+        ))
+        for y in 0..<height {
+            context.setFillColor(CGColor(red: CGFloat(y) / CGFloat(height), green: 0.4, blue: 0.7, alpha: 1))
+            context.fill(CGRect(x: 0, y: y, width: width, height: 1))
+        }
+        let image = try XCTUnwrap(context.makeImage())
+        let url = folder.appendingPathComponent("source.png")
+        let destination = try XCTUnwrap(
+            CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil)
+        )
+        CGImageDestinationAddImage(destination, image, nil)
+        XCTAssertTrue(CGImageDestinationFinalize(destination))
+        return url
+    }
+
+    /// Full-resolution export of `source`, decoded to RGBA bytes.
+    private func renderedPixels(
+        _ config: ProcessingConfig,
+        source: URL
+    ) async throws -> (width: Int, height: Int, bytes: [UInt8]) {
+        var config = config
+        config.outputFormat = .png
+        let output = source.deletingLastPathComponent().appendingPathComponent("\(UUID().uuidString).png")
+        try await FrameProcessor().process(input: source, output: output, config: config)
+
+        let imageSource = try XCTUnwrap(CGImageSourceCreateWithURL(output as CFURL, nil))
+        let image = try XCTUnwrap(CGImageSourceCreateImageAtIndex(imageSource, 0, nil))
+        var bytes = [UInt8](repeating: 0, count: image.width * image.height * 4)
+        let drawn = bytes.withUnsafeMutableBytes { buffer -> Bool in
+            guard let context = CGContext(
+                data: buffer.baseAddress, width: image.width, height: image.height,
+                bitsPerComponent: 8, bytesPerRow: image.width * 4,
+                space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            ) else { return false }
+            context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+            return true
+        }
+        XCTAssertTrue(drawn)
+        return (image.width, image.height, bytes)
+    }
+
+    // MARK: - Lifecycle
 
     func test_presetRenderKeyTracksPhotoRotationAndPresetConfiguration() {
         let photoID = UUID()
@@ -173,7 +375,7 @@ final class AppLifecycleRegressionTests: XCTestCase {
         let renderer = ControlledPreviewRenderer()
         let viewModel = PreviewViewModel(renderer: { url, config, rotation in
             try await renderer.render(url: url, config: config, rotation: rotation)
-        })
+        }, exportSizer: { _, _, _ in CGSize(width: 3, height: 2) })
         let sharedURL = URL(fileURLWithPath: "/tmp/shared.jpg")
         let first = PhotoItem(url: sharedURL)
         var second = PhotoItem(url: sharedURL)
@@ -193,7 +395,7 @@ final class AppLifecycleRegressionTests: XCTestCase {
         await secondTask.value
         XCTAssertFalse(viewModel.isLoading)
         XCTAssertNil(viewModel.error)
-        XCTAssertEqual(viewModel.outputSize, CGSize(width: 3, height: 2))
+        XCTAssertEqual(viewModel.exportSize, CGSize(width: 3, height: 2))
     }
 
     func test_nilSelectionInvalidatesMobilePreviewRender() async throws {
@@ -210,7 +412,7 @@ final class AppLifecycleRegressionTests: XCTestCase {
         await renderTask.value
 
         XCTAssertNil(viewModel.previewImage)
-        XCTAssertNil(viewModel.outputSize)
+        XCTAssertNil(viewModel.exportSize)
         XCTAssertFalse(viewModel.isLoading)
     }
 

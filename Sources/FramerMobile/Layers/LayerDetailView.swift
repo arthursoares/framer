@@ -118,6 +118,14 @@ struct LayerDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(Color.surface1, for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
+        .toolbar {
+            // The number pad has no Return key; this also serves the text fields.
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button("Done") { KeyboardDismissal.dismiss() }
+            }
+        }
+        .scrollDismissesKeyboard(.interactively)
         .foregroundStyle(Color.text1)
         .tint(Color.accent)
         .onChange(of: layer) { _, _ in updateMiniPreview() }

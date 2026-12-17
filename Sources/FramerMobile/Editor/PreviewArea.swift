@@ -1,4 +1,17 @@
 import SwiftUI
+import FramerCore
+
+/// Rules for when Before/After should snap back to the edited image.
+enum PreviewComparison {
+    /// Whether `new` can change what the preview shows. Output encoding choices
+    /// (format, quality, metadata) do not, so changing them leaves Before as is.
+    static func isVisualChange(from old: ProcessingConfig, to new: ProcessingConfig) -> Bool {
+        var comparable = new
+        comparable.outputFormat = old.outputFormat
+        comparable.noMetadata = old.noMetadata
+        return comparable != old
+    }
+}
 
 struct PreviewArea: View {
     struct ComparisonPressState {
@@ -24,6 +37,15 @@ struct PreviewArea: View {
             previousMode = nil
             return mode
         }
+
+        /// Call whenever `showingOriginal` changes. A hold always sets it to
+        /// true, so seeing false during a hold means an edit or preset apply
+        /// reset it; the remembered mode is stale and must not be restored on release.
+        mutating func observe(showingOriginal: Bool) {
+            if previousMode != nil, !showingOriginal {
+                previousMode = nil
+            }
+        }
     }
 
     @Environment(AppState.self) var appState
@@ -37,6 +59,12 @@ struct PreviewArea: View {
     @State private var viewportSize: CGSize = .zero
     @State private var isDragging = false
     @State private var comparisonPressState = ComparisonPressState()
+    /// True only after a long press has succeeded and the finger is still down;
+    /// SwiftUI resets it on release and on cancellation (e.g. a second finger).
+    @GestureState private var isHoldingComparison = false
+    /// A pan that began while the comparison was held must not swipe photos on release.
+    @State private var ignoredDragWhileComparing = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         ZStack {
@@ -66,7 +94,7 @@ struct PreviewArea: View {
                                 .gesture(dragGesture(viewSize: geo.size))
                                 .simultaneousGesture(magnifyGesture(viewSize: geo.size))
                                 .onTapGesture(count: 2) {
-                                    withAnimation(.easeInOut(duration: 0.25)) {
+                                    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.25)) {
                                         zoomState.toggleFitActual()
                                         panStart = .zero
                                     }
@@ -88,11 +116,13 @@ struct PreviewArea: View {
                     }
                     .frame(width: geo.size.width, height: geo.size.height)
                     .contentShape(Rectangle())
-                    .onLongPressGesture(
-                        minimumDuration: 0.3,
-                        pressing: updateComparisonPress,
-                        perform: {}
-                    )
+                    .simultaneousGesture(comparisonGesture)
+                    .onChange(of: isHoldingComparison) { _, isHolding in
+                        updateComparisonPress(isHolding)
+                    }
+                    .onChange(of: showingOriginal) { _, isShowingOriginal in
+                        comparisonPressState.observe(showingOriginal: isShowingOriginal)
+                    }
 
                     if displayedImage == nil {
                         viewportState
@@ -132,17 +162,18 @@ struct PreviewArea: View {
                         ZoomIndicator(
                             zoomState: zoomState,
                             onFit: {
-                                withAnimation(.easeInOut(duration: 0.25)) {
+                                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.25)) {
                                     zoomState.fitToWindow()
                                 }
                             },
                             onToggle: {
-                                withAnimation(.easeInOut(duration: 0.25)) {
+                                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.25)) {
                                     zoomState.toggleFitActual()
                                 }
                             }
                         )
-                    } else if let size = viewModel.outputSize {
+                    } else if let size = viewModel.exportSize {
+                        // Final export size, not the (smaller) preview bitmap.
                         Text(verbatim: "\(Int(size.width))×\(Int(size.height))")
                             .font(AppFont.mono(10))
                             .foregroundStyle(Color.text3)
@@ -343,9 +374,23 @@ struct PreviewArea: View {
 
     // MARK: - Gestures
 
+    /// Hold to compare. `LongPressGesture` only reaches its second phase once
+    /// the press has lasted 0.3 s without the finger moving more than 10 pt, so
+    /// taps, double-taps, swipes and pinches never trigger it, and the original
+    /// is only shown after the press succeeds. `isHoldingComparison` resets on
+    /// release or cancellation, which restores the previous mode.
+    private var comparisonGesture: some Gesture {
+        LongPressGesture(minimumDuration: 0.3, maximumDistance: 10)
+            .sequenced(before: DragGesture(minimumDistance: 0))
+            .updating($isHoldingComparison) { value, state, _ in
+                if case .second(true, _) = value { state = true }
+            }
+    }
+
     private func magnifyGesture(viewSize: CGSize) -> some Gesture {
         MagnifyGesture()
             .onChanged { value in
+                guard !isHoldingComparison else { return }
                 let delta = value.magnification / magnifyBase
                 zoomState.applyMagnification(delta, anchor: CGPoint(x: viewSize.width / 2, y: viewSize.height / 2), viewSize: viewSize)
                 magnifyBase = value.magnification
@@ -353,7 +398,7 @@ struct PreviewArea: View {
             .onEnded { _ in
                 magnifyBase = 1.0
                 if zoomState.isAtFit {
-                    withAnimation(.easeOut(duration: 0.15)) {
+                    withAnimation(reduceMotion ? nil : .easeOut(duration: 0.15)) {
                         zoomState.fitToWindow()
                     }
                 } else {
@@ -365,6 +410,10 @@ struct PreviewArea: View {
     private func dragGesture(viewSize: CGSize) -> some Gesture {
         DragGesture(minimumDistance: zoomState.isAtFit ? 30 : 5)
             .onChanged { value in
+                if isHoldingComparison {
+                    ignoredDragWhileComparing = true
+                    return
+                }
                 isDragging = true
                 if zoomState.isAtFit {
                     dragOffset = value.translation.width * 0.4
@@ -377,6 +426,10 @@ struct PreviewArea: View {
             }
             .onEnded { value in
                 isDragging = false
+                if ignoredDragWhileComparing {
+                    ignoredDragWhileComparing = false
+                    return
+                }
                 if zoomState.isAtFit {
                     let threshold: CGFloat = 60
                     if value.translation.width < -threshold {
@@ -388,7 +441,7 @@ struct PreviewArea: View {
                             appState.selectedIndex -= 1
                         }
                     }
-                    withAnimation(.easeOut(duration: 0.15)) {
+                    withAnimation(reduceMotion ? nil : .easeOut(duration: 0.15)) {
                         dragOffset = 0
                     }
                 } else {

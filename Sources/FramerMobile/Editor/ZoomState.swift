@@ -20,14 +20,6 @@ final class ZoomState {
 
     // MARK: - Actions
 
-    func zoomIn(anchor: CGPoint? = nil, viewSize: CGSize = .zero) {
-        zoom(by: 1.25, anchor: anchor, viewSize: viewSize)
-    }
-
-    func zoomOut(anchor: CGPoint? = nil, viewSize: CGSize = .zero) {
-        zoom(by: 0.8, anchor: anchor, viewSize: viewSize)
-    }
-
     func fitToWindow() {
         scale = 1.0
         offset = .zero
@@ -53,15 +45,6 @@ final class ZoomState {
         let newScale = clampScale(scale * magnification)
         reanchor(from: scale, to: newScale, anchor: anchor, viewSize: viewSize)
         scale = newScale
-    }
-
-    func zoom(by factor: CGFloat, anchor: CGPoint?, viewSize: CGSize) {
-        let newScale = clampScale(scale * factor)
-        if let anchor {
-            reanchor(from: scale, to: newScale, anchor: anchor, viewSize: viewSize)
-        }
-        scale = newScale
-        if isAtFit { offset = .zero }
     }
 
     func clampOffset(imageSize: CGSize, viewSize: CGSize) {

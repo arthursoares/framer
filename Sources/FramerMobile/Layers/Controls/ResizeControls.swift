@@ -8,24 +8,12 @@ struct ResizeControls: View {
     var onChange: (ResizeLayerParams) -> Void
 
     var body: some View {
-        HStack(spacing: 8) {
-            ControlRow(label: "Max Width") {
-                TextField("", value: Binding(
-                    get: { params.maxWidth },
-                    set: { var p = params; p.maxWidth = $0; onChange(p) }
-                ), format: .number)
-                .keyboardType(.numberPad)
-                .textFieldStyle(.roundedBorder)
-                .monospacedDigit()
+        HStack(alignment: .top, spacing: 8) {
+            DimensionField(label: "Max Width", value: params.maxWidth, pairedValue: params.maxHeight) {
+                var p = params; p.maxWidth = $0; onChange(p)
             }
-            ControlRow(label: "Max Height") {
-                TextField("", value: Binding(
-                    get: { params.maxHeight },
-                    set: { var p = params; p.maxHeight = $0; onChange(p) }
-                ), format: .number)
-                .keyboardType(.numberPad)
-                .textFieldStyle(.roundedBorder)
-                .monospacedDigit()
+            DimensionField(label: "Max Height", value: params.maxHeight, pairedValue: params.maxWidth) {
+                var p = params; p.maxHeight = $0; onChange(p)
             }
         }
     }

@@ -36,24 +36,12 @@ struct CanvasControls: View {
                 }
             }
 
-            HStack(spacing: 8) {
-                ControlRow(label: "Width") {
-                    TextField("", value: Binding(
-                        get: { params.width },
-                        set: { var p = params; p.width = $0; onChange(p) }
-                    ), format: .number)
-                    .keyboardType(.numberPad)
-                    .textFieldStyle(.roundedBorder)
-                    .monospacedDigit()
+            HStack(alignment: .top, spacing: 8) {
+                DimensionField(label: "Width", value: params.width, pairedValue: params.height) {
+                    var p = params; p.width = $0; onChange(p)
                 }
-                ControlRow(label: "Height") {
-                    TextField("", value: Binding(
-                        get: { params.height },
-                        set: { var p = params; p.height = $0; onChange(p) }
-                    ), format: .number)
-                    .keyboardType(.numberPad)
-                    .textFieldStyle(.roundedBorder)
-                    .monospacedDigit()
+                DimensionField(label: "Height", value: params.height, pairedValue: params.width) {
+                    var p = params; p.height = $0; onChange(p)
                 }
             }
 

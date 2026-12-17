@@ -60,6 +60,7 @@
 		5B930CE5473E7ADC0DA025D8 /* ResizeControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2883C759DFCDD34C97B9A9C /* ResizeControls.swift */; };
 		5D092CBF6F855150B52A4BE1 /* UserPaletteMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = 285A8FC00C2D20C64541A8D0 /* UserPaletteMenu.swift */; };
 		5D88DB10337BFE8E0F0A5BC3 /* PresetThumbnailCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD7D50222EA07D94CD173F52 /* PresetThumbnailCache.swift */; };
+		5FAFA35015EBD22197047F83 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 56B6462BA99F03BC554601C9 /* PrivacyInfo.xcprivacy */; };
 		6008AC967F78C371F1DE8F51 /* PreviewArea.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2205885A0B72C7BB1800460 /* PreviewArea.swift */; };
 		60CF0BF68845E76389BC1358 /* ThemeContrastTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 178A3F3BDE77AF770A75DB56 /* ThemeContrastTests.swift */; };
 		62B6DBD3B476520075DE5BB6 /* BottomPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC61E7BD757670C3FC26800E /* BottomPanel.swift */; };
@@ -202,6 +203,7 @@
 		4DE56DAAC5828B812648B0F7 /* ZoomIndicator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ZoomIndicator.swift; sourceTree = "<group>"; };
 		4F620C02243D6674DD46E25B /* CanvasScrollPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CanvasScrollPolicy.swift; sourceTree = "<group>"; };
 		5185171443CC5F670066735A /* SidebarLayoutPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SidebarLayoutPolicy.swift; sourceTree = "<group>"; };
+		56B6462BA99F03BC554601C9 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		57D1EABE092F1C4F1F6388B6 /* SharedLayerControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedLayerControls.swift; sourceTree = "<group>"; };
 		580D78E9F4D73889390700DA /* SidebarEnvironmentTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SidebarEnvironmentTests.swift; sourceTree = "<group>"; };
 		581B811C4BA8979C815A4C7F /* FramerAppTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = FramerAppTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -448,6 +450,15 @@
 			path = Theme;
 			sourceTree = "<group>";
 		};
+		7AFA34435D363821623811AF /* ios */ = {
+			isa = PBXGroup;
+			children = (
+				56B6462BA99F03BC554601C9 /* PrivacyInfo.xcprivacy */,
+			);
+			name = ios;
+			path = assets/ios;
+			sourceTree = "<group>";
+		};
 		7B0C4A17C61F3C95B48403DC /* assets */ = {
 			isa = PBXGroup;
 			children = (
@@ -619,6 +630,7 @@
 				3D112084E55AB440513006CA /* FramerAppTests */,
 				7D825B17DCB66536061D7875 /* FramerMobile */,
 				AF508E1FA6300883881A00EC /* FramerMobileTests */,
+				7AFA34435D363821623811AF /* ios */,
 				BF7EB4914AD9DF4212A2FFEA /* Packages */,
 				B5A0391E294805ACCD5427AD /* Products */,
 			);
@@ -801,6 +813,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				BD1E0844E4A572F0536A2E15 /* Assets.xcassets in Resources */,
+				5FAFA35015EBD22197047F83 /* PrivacyInfo.xcprivacy in Resources */,
 				DBDA64D074DBEBB47CA50CD5 /* fonts in Resources */,
 				0974A12540B8D462AFB2C6CF /* textures in Resources */,
 			);
@@ -1099,7 +1112,7 @@
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.arthursoares.FramerMobileTests;
 				SDKROOT = iphoneos;
-				TARGETED_DEVICE_FAMILY = "1,2";
+				TARGETED_DEVICE_FAMILY = 1;
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/FramerMobile.app/FramerMobile";
 			};
 			name = Debug;
@@ -1119,7 +1132,7 @@
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.arthursoares.FramerMobileTests;
 				SDKROOT = iphoneos;
-				TARGETED_DEVICE_FAMILY = "1,2";
+				TARGETED_DEVICE_FAMILY = 1;
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/FramerMobile.app/FramerMobile";
 			};
 			name = Release;
@@ -1224,8 +1237,12 @@
 				DEVELOPMENT_TEAM = QLW5M4WG7H;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = Framer;
-				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Framer needs access to your photo library to select and process photos.";
+				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
+				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Framer saves your framed photos to your photo library.";
+				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Framer needs access to your photo library so you can select and edit photos.";
 				INFOPLIST_KEY_UIAppFonts = "[AtkinsonHyperlegibleNext-Regular.ttf, AtkinsonHyperlegibleNext-Medium.ttf, AtkinsonHyperlegibleNext-SemiBold.ttf, AtkinsonHyperlegibleNext-Bold.ttf, SourceCodePro-Regular.ttf, SourceCodePro-Medium.ttf]";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
@@ -1234,11 +1251,11 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 3.0.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.arthursoares.FramerMobile;
+				PRODUCT_BUNDLE_IDENTIFIER = com.arthursoares.FramerApp;
 				SDKROOT = iphoneos;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
 				SWIFT_STRICT_CONCURRENCY = complete;
-				TARGETED_DEVICE_FAMILY = "1,2";
+				TARGETED_DEVICE_FAMILY = 1;
 			};
 			name = Debug;
 		};
@@ -1271,8 +1288,12 @@
 				DEVELOPMENT_TEAM = QLW5M4WG7H;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = Framer;
-				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Framer needs access to your photo library to select and process photos.";
+				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
+				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Framer saves your framed photos to your photo library.";
+				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Framer needs access to your photo library so you can select and edit photos.";
 				INFOPLIST_KEY_UIAppFonts = "[AtkinsonHyperlegibleNext-Regular.ttf, AtkinsonHyperlegibleNext-Medium.ttf, AtkinsonHyperlegibleNext-SemiBold.ttf, AtkinsonHyperlegibleNext-Bold.ttf, SourceCodePro-Regular.ttf, SourceCodePro-Medium.ttf]";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
@@ -1281,11 +1302,11 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 3.0.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.arthursoares.FramerMobile;
+				PRODUCT_BUNDLE_IDENTIFIER = com.arthursoares.FramerApp;
 				SDKROOT = iphoneos;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "";
 				SWIFT_STRICT_CONCURRENCY = complete;
-				TARGETED_DEVICE_FAMILY = "1,2";
+				TARGETED_DEVICE_FAMILY = 1;
 			};
 			name = Release;
 		};

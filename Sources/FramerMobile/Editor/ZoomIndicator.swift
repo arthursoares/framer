@@ -5,6 +5,7 @@ struct ZoomIndicator: View {
     let onFit: () -> Void
     let onToggle: () -> Void
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isVisible = false
     @State private var hideTask: Task<Void, Never>?
 
@@ -38,7 +39,7 @@ struct ZoomIndicator: View {
                 .stroke(Color.borderDefault, lineWidth: 1)
         )
         .opacity(isVisible ? 1 : 0)
-        .animation(.easeOut(duration: 0.3), value: isVisible)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.3), value: isVisible)
         .onChange(of: zoomState.scale) { _, _ in
             scheduleVisibility()
         }

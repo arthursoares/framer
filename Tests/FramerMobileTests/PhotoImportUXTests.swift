@@ -58,27 +58,19 @@ final class PhotoImportUXTests: XCTestCase {
         XCTAssertEqual(feedbackMessages, ["No photos were added. 1 photo couldn’t be loaded."])
     }
 
-    func test_partialBatchSharePublishesFeedbackAfterTemporaryFileCleanup() throws {
-        let temporaryFile = FileManager.default.temporaryDirectory
-            .appendingPathComponent(UUID().uuidString)
-        try Data([1]).write(to: temporaryFile)
-        let feedback = BatchShareCompletion.partialFailureAlert(
-            exportedCount: 1,
-            totalCount: 2,
-            failedCount: 1
-        )
-        var published: EditorOperationAlert?
-
-        BatchShareCompletion.finish(
-            temporaryFiles: [temporaryFile],
-            feedback: feedback
-        ) { alert in
-            XCTAssertFalse(FileManager.default.fileExists(atPath: temporaryFile.path))
-            published = alert
+    func test_removeDirectoriesDeletesEveryTemporaryFolder() throws {
+        let folders = try (0..<2).map { _ -> URL in
+            let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try Data([1]).write(to: folder.appendingPathComponent("a.jpg"))
+            return folder
         }
 
-        XCTAssertEqual(published?.title, "Some Photos Weren’t Prepared")
-        XCTAssertEqual(published?.message, "Prepared 1 of 2 photos. 1 couldn’t be processed.")
+        BatchShareCompletion.removeDirectories(folders)
+
+        for folder in folders {
+            XCTAssertFalse(FileManager.default.fileExists(atPath: folder.path))
+        }
     }
 }
 
