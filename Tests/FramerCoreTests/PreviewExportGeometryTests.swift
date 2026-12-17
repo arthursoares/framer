@@ -235,6 +235,147 @@ final class PreviewExportGeometryTests: XCTestCase {
         XCTAssertEqual(Double(thumb.width) / Double(thumb.height), 1080.0 / 1350.0, accuracy: 0.02)
     }
 
+    // MARK: - Preview scale plan (bounded intermediates)
+
+    private func plan(_ layers: [CompositionLayer], input: CGSize, budget: Int) -> BorderRenderer.PreviewScalePlan {
+        BorderRenderer.previewScalePlan(for: layers, inputSize: input, previewMax: budget)
+    }
+
+    /// The finding: choosing the scale from the export size alone made a resize
+    /// preset (export ≈ 1000px) process the whole 100MP source for every 320px
+    /// thumbnail. Layers before the resize must be bounded by the budget.
+    func test_scalePlan_resize_boundsPreResetIntermediatesByBudget() {
+        let hundredMP = CGSize(width: 11_000, height: 9_000)
+        let layers: [CompositionLayer] = [
+            .padding(PaddingLayerParams(thickness: 100, fill: .color(.white))),
+            .resize(ResizeLayerParams(maxWidth: 1000, maxHeight: 1000)),
+        ]
+        for budget in [320, 1200, 3000] {
+            let p = plan(layers, input: hundredMP, budget: budget)
+            XCTAssertEqual(p.resetIndex, 1)
+            XCTAssertEqual(p.preResetLongSide, 11_200)
+            // Intermediates before the resize never exceed the budget.
+            XCTAssertLessThanOrEqual(Double(p.preResetLongSide) * p.preScale, Double(budget) + 0.5, "budget \(budget)")
+            // The export output (1000 long, 818 short) fits the budget or is scaled to it.
+            XCTAssertEqual(p.exportLongSide, 1000)
+            XCTAssertEqual(p.postScale, min(1, Double(budget) / 1000), accuracy: 1e-9, "budget \(budget)")
+            // Source downscale never upsamples through the resize.
+            XCTAssertLessThanOrEqual(p.postScale, 1)
+        }
+    }
+
+    /// Canvas places native pixels, so it is NOT a reset: one scale throughout.
+    func test_scalePlan_canvas_isNotAReset_singleScale() {
+        let layers: [CompositionLayer] = [
+            .border(BorderLayerParams(thickness: .pixels(4), color: .white)),
+            .canvas(CanvasLayerParams(width: 1080, height: 1350, fill: .color(.white))),
+        ]
+        let p = plan(layers, input: CGSize(width: 11_000, height: 9_000), budget: 320)
+        XCTAssertNil(p.resetIndex)
+        XCTAssertEqual(p.preScale, p.postScale)
+        XCTAssertEqual(p.postScale, 320.0 / 1350.0, accuracy: 1e-9)
+    }
+
+    func test_scalePlan_noReset_singleScaleFromExportSize() {
+        let layers: [CompositionLayer] = [.padding(PaddingLayerParams(thickness: 160, fill: .color(.white)))]
+        let p = plan(layers, input: CGSize(width: 6000, height: 4000), budget: 320)
+        XCTAssertNil(p.resetIndex)
+        XCTAssertEqual(p.preScale, p.postScale)
+        XCTAssertEqual(p.postScale, 320.0 / 6320.0, accuracy: 1e-9)
+
+        // Budget above export size: nothing is downscaled.
+        let big = plan(layers, input: CGSize(width: 1000, height: 800), budget: 3000)
+        XCTAssertEqual(big.preScale, 1)
+        XCTAssertEqual(big.postScale, 1)
+    }
+
+    func test_scalePlan_disabledOrDegenerateResize_isNotAReset() {
+        var disabled = ResizeLayerParams(maxWidth: 500, maxHeight: 500)
+        disabled.enabled = false
+        let off = plan([.resize(disabled)], input: CGSize(width: 6000, height: 4000), budget: 320)
+        XCTAssertNil(off.resetIndex)
+
+        let zero = plan([.resize(ResizeLayerParams(maxWidth: 0, maxHeight: 500))],
+                        input: CGSize(width: 6000, height: 4000), budget: 320)
+        XCTAssertNil(zero.resetIndex)
+    }
+
+    func test_scalePlan_layerScaleSwitchesAtReset() {
+        let layers: [CompositionLayer] = [
+            .padding(PaddingLayerParams(thickness: 100, fill: .color(.white))),
+            .resize(ResizeLayerParams(maxWidth: 1000, maxHeight: 1000)),
+            .padding(PaddingLayerParams(thickness: 20, fill: .color(.white))),
+        ]
+        let p = plan(layers, input: CGSize(width: 6000, height: 4000), budget: 320)
+        XCTAssertEqual(p.scale(forLayerAt: 0), p.preScale)
+        XCTAssertEqual(p.scale(forLayerAt: 1), p.postScale)
+        XCTAssertEqual(p.scale(forLayerAt: 2), p.postScale)
+        XCTAssertNotEqual(p.preScale, p.postScale)
+    }
+
+    /// End to end: a resize-reset stack still previews as export × s_post —
+    /// output long side ≈ min(budget, export long side), proportions identical.
+    func test_resizeResetPreview_matchesExportProportions() async throws {
+        let sourceURL = tempDir.appendingPathComponent("reset-src.png")
+        try writePNG(solidImage(width: 6000, height: 4000), to: sourceURL)
+        var config = ProcessingConfig(layers: [
+            .padding(PaddingLayerParams(thickness: 120, fill: .color(.white))),
+            .resize(ResizeLayerParams(maxWidth: 1500, maxHeight: 1500)),
+            .padding(PaddingLayerParams(thickness: 30, fill: .color(.white))),
+        ])
+        config.outputFormat = .png
+        let processor = FrameProcessor()
+
+        let exportURL = tempDir.appendingPathComponent("reset-export.png")
+        try await processor.process(input: sourceURL, output: exportURL, config: config)
+        let export = try pixelSize(of: exportURL)
+        let exportLong = max(export.width, export.height)
+
+        for budget in [320, 3000] {
+            let preview = try await processor.previewCGImage(for: sourceURL, config: config, maxDimension: budget)
+            let expectedLong = min(Double(budget), exportLong)
+            XCTAssertEqual(Double(max(preview.width, preview.height)), expectedLong, accuracy: 2, "budget \(budget)")
+            let scale = expectedLong / exportLong
+            XCTAssertEqual(Double(preview.width), export.width * scale, accuracy: 4, "budget \(budget): width")
+            XCTAssertEqual(Double(preview.height), export.height * scale, accuracy: 4, "budget \(budget): height")
+        }
+    }
+
+    /// Canvas shows the photo's central window at native pixels, so previews
+    /// must show the SAME window as the export. A 600×600 canvas over a photo
+    /// whose central 600×600 is red is all red — scaling the photo by a
+    /// different factor than the canvas would pull the blue surround in.
+    func test_canvasPreview_showsSameWindowAsExport() async throws {
+        let w = 3000, h = 2000
+        let ctx = CGContext(
+            data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        )!
+        ctx.setFillColor(CGColor(srgbRed: 0, green: 0, blue: 1, alpha: 1))
+        ctx.fill(CGRect(x: 0, y: 0, width: w, height: h))
+        ctx.setFillColor(CGColor(srgbRed: 1, green: 0, blue: 0, alpha: 1))
+        ctx.fill(CGRect(x: (w - 600) / 2, y: (h - 600) / 2, width: 600, height: 600))
+        let sourceURL = tempDir.appendingPathComponent("window-src.png")
+        try writePNG(ctx.makeImage()!, to: sourceURL)
+
+        let config = ProcessingConfig(layers: [
+            .canvas(CanvasLayerParams(width: 600, height: 600, fill: .color(.white))),
+        ])
+        let processor = FrameProcessor()
+        for budget in [300, 2000] {
+            let preview = try await processor.previewCGImage(for: sourceURL, config: config, maxDimension: budget)
+            let px = bytes(preview)
+            let inset = 6
+            for (x, y) in [(inset, inset), (preview.width - 1 - inset, inset),
+                           (inset, preview.height - 1 - inset), (preview.width / 2, preview.height / 2)] {
+                let i = (y * preview.width + x) * 4
+                XCTAssertGreaterThan(px[i], 200, "budget \(budget): red channel at (\(x),\(y))")
+                XCTAssertLessThan(px[i + 2], 60, "budget \(budget): blue channel at (\(x),\(y))")
+            }
+        }
+    }
+
     /// A resize-layer preset previews at the export (resized) dimensions.
     func test_resizePresetPreview_usesExportOutputSizeNotSourceSize() async throws {
         let sourceURL = tempDir.appendingPathComponent("resize-src.png")

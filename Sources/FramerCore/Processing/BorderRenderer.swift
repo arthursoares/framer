@@ -104,10 +104,27 @@ public enum BorderRenderer {
         inputSize: CGSize,
         geometryScale: Double = 1
     ) -> CGSize {
+        sizeTrace(for: layers, inputSize: inputSize, geometryScale: geometryScale).last ?? inputSize
+    }
+
+    /// Image size after each layer (one entry per element of `layers`; a
+    /// disabled layer repeats the previous size). `outputSize` is its last
+    /// element; the preview scale plan reads the intermediate sizes too.
+    static func sizeTrace(
+        for layers: [CompositionLayer],
+        inputSize: CGSize,
+        geometryScale: Double = 1
+    ) -> [CGSize] {
         var w = Int(inputSize.width)
         var h = Int(inputSize.height)
+        var trace: [CGSize] = []
+        trace.reserveCapacity(layers.count)
 
-        for layer in layers where layer.isEnabled {
+        for layer in layers {
+            guard layer.isEnabled else {
+                trace.append(CGSize(width: w, height: h))
+                continue
+            }
             switch layer {
             case .resize(let params):
                 if let target = resizeTarget(params, width: w, height: h, geometryScale: geometryScale) {
@@ -144,8 +161,87 @@ public enum BorderRenderer {
             case .overlay, .caption, .dither, .lut, .shader, .gpuEffect:
                 break
             }
+            trace.append(CGSize(width: w, height: h))
         }
-        return CGSize(width: w, height: h)
+        return trace
+    }
+
+    // MARK: - Preview scale plan
+
+    /// How a downscaled preview scales a layer stack so it matches the export.
+    ///
+    /// Everything is linear in geometry once the source and the absolute-pixel
+    /// layer params are scaled by one factor, so a single scale `s` yields
+    /// preview = export × s. A **resize** layer is the one place that lets the
+    /// scale change mid-stack: it fits its input into a fixed box, so its output
+    /// size is independent of the input's scale and its content depends only on
+    /// the input's proportions. The stack is therefore split at the first
+    /// enabled resize layer:
+    ///
+    /// - layers before it run at `preScale`, chosen so the longest intermediate
+    ///   stays within the preview budget (a 100MP photo is never processed at
+    ///   full resolution just to be resized down);
+    /// - the resize layer and everything after run at `postScale`, chosen so the
+    ///   export output's long side lands on the budget.
+    ///
+    /// A **canvas** layer is deliberately NOT a reset: it places its input at
+    /// native pixel size (centered, cropped or padded) rather than scaling it, so
+    /// the scale of the pixels fed to it decides which part of the photo the
+    /// window shows. Pre- and post-canvas layers must share one scale.
+    ///
+    /// Without a resize layer both scales are `min(1, budget / export long side)`.
+    ///
+    /// Only the first reset splits the stack. Later resets, and layers after
+    /// the first, run at `postScale`; their intermediates are bounded by the
+    /// export-space sizes × `postScale`, not by the budget.
+    struct PreviewScalePlan: Equatable {
+        /// Scale for layers before `resetIndex` (and the source downscale).
+        var preScale: Double
+        /// Scale for the reset layer and everything after it.
+        var postScale: Double
+        /// Index of the first enabled resize layer, if any.
+        var resetIndex: Int?
+        /// Longest side (export px) of anything that runs at `preScale`.
+        var preResetLongSide: Int
+        /// Long side (export px) of the final output.
+        var exportLongSide: Int
+
+        func scale(forLayerAt index: Int) -> Double {
+            guard let resetIndex else { return preScale }
+            return index < resetIndex ? preScale : postScale
+        }
+    }
+
+    /// Pure planning function: no rendering, only size arithmetic.
+    static func previewScalePlan(
+        for layers: [CompositionLayer],
+        inputSize: CGSize,
+        previewMax: Int
+    ) -> PreviewScalePlan {
+        func longSide(_ size: CGSize) -> Int { Int(max(size.width, size.height)) }
+        func fit(_ side: Int) -> Double {
+            side > previewMax && side > 0 ? Double(previewMax) / Double(side) : 1
+        }
+
+        let trace = sizeTrace(for: layers, inputSize: inputSize)
+        let exportLong = longSide(trace.last ?? inputSize)
+        let postScale = fit(exportLong)
+
+        let resetIndex = layers.indices.first { index in
+            guard layers[index].isEnabled, case .resize(let p) = layers[index] else { return false }
+            return p.maxWidth > 0 && p.maxHeight > 0
+        }
+        guard let resetIndex else {
+            return PreviewScalePlan(
+                preScale: postScale, postScale: postScale, resetIndex: nil,
+                preResetLongSide: exportLong, exportLongSide: exportLong
+            )
+        }
+        let preLong = trace[..<resetIndex].reduce(longSide(inputSize)) { max($0, longSide($1)) }
+        return PreviewScalePlan(
+            preScale: fit(preLong), postScale: postScale, resetIndex: resetIndex,
+            preResetLongSide: preLong, exportLongSide: exportLong
+        )
     }
 
     /// Evaluates a layer stack inside-out, folding each layer over the current image.

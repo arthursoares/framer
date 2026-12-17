@@ -45,24 +45,28 @@ public actor FrameProcessor {
         // min(previewMax, export size) — not a source-sized image that a
         // canvas/resize layer then shrinks to a handful of pixels.
         //
+        // A resize layer is a geometry reset (its output size does not depend
+        // on the input's scale), so stacks containing one use two scales: the
+        // layers before it are bounded by the preview budget, the resize and
+        // everything after it by the export size. See
+        // `BorderRenderer.PreviewScalePlan` (canvas is deliberately not a reset).
+        //
         //   - GPU-effect stacks stay full-resolution (s = 1) and downscale at
         //     the end, because bucket shaders are resolution-dependent.
         //   - Legacy configs without `layers` keep the source-sized downscale;
         //     that path has no geometryScale support.
         let cgImage: CGImage
+        var scalePlan: BorderRenderer.PreviewScalePlan?
         if containsGPUEffect {
             cgImage = rotated
         } else if let layers = config.layers {
-            let exportSize = BorderRenderer.outputSize(
+            let plan = BorderRenderer.previewScalePlan(
                 for: layers,
-                inputSize: CGSize(width: rotated.width, height: rotated.height)
+                inputSize: CGSize(width: rotated.width, height: rotated.height),
+                previewMax: previewMax
             )
-            let exportLongSide = Int(max(exportSize.width, exportSize.height))
-            if exportLongSide > previewMax {
-                cgImage = downscale(rotated, scale: Double(previewMax) / Double(exportLongSide))
-            } else {
-                cgImage = rotated
-            }
+            scalePlan = plan
+            cgImage = plan.preScale < 1 ? downscale(rotated, scale: plan.preScale) : rotated
         } else {
             cgImage = downscale(rotated, maxDimension: previewMax)
         }
@@ -93,17 +97,21 @@ public actor FrameProcessor {
         // above, shrink those sizes by the same factor so frame proportions
         // match the export. The GPU-effect path renders at full resolution
         // and downscales at the end, so it is already proportional (scale 1).
-        let geometryScale = Self.geometryScale(working: cgImage, original: rotated)
+        let preScale = Self.geometryScale(working: cgImage, original: rotated)
+        // Layers from the first resize onward run at the plan's post scale;
+        // without a resize there is a single scale (the measured one).
+        let resetIndex = scalePlan?.resetIndex
+        let postScale = resetIndex != nil ? (scalePlan?.postScale ?? preScale) : preScale
 
-        // When nothing was downscaled (small export output, e.g. a 1080×1350
-        // canvas from a 6000px photo) the preview renders at export resolution,
-        // so scale-sensitive layers must see the same base export gives them;
+        // When a layer runs at full scale (small export output, e.g. a 1080×1350
+        // canvas from a 6000px photo) it renders at export resolution, so
+        // scale-sensitive layers must see the same base export gives them;
         // `nil` would sample them at native-pixel rate on a full-size image.
-        let layerPreviewBase: Int?
-        if containsGPUEffect || previewMax != computedMax || geometryScale == 1 {
-            layerPreviewBase = computedMax
-        } else {
-            layerPreviewBase = nil
+        let canvasBase = computedMax
+        func layerScaling(at index: Int) -> (geometryScale: Double, previewBase: Int?) {
+            let scale = (resetIndex.map { index >= $0 } ?? false) ? postScale : preScale
+            let base: Int? = (containsGPUEffect || previewMax != computedMax || scale == 1) ? canvasBase : nil
+            return (scale, base)
         }
 
         let borderResult: BorderResult
@@ -113,8 +121,8 @@ public actor FrameProcessor {
                 to: cgImage,
                 sourceImage: cgImage,
                 exif: exif,
-                previewBaseDimension: layerPreviewBase,
-                geometryScale: geometryScale,
+                previewBaseDimension: nil,
+                layerScaling: layerScaling(at:),
                 sourceIdentity: url.lastPathComponent
             )
         } else {
@@ -204,12 +212,16 @@ public actor FrameProcessor {
         exif: ExifData,
         previewBaseDimension: Int?,
         geometryScale: Double = 1,
+        layerScaling: ((Int) -> (geometryScale: Double, previewBase: Int?))? = nil,
         sourceIdentity: String? = nil
     ) throws -> BorderResult {
         var result = BorderResult(image: image, imageOrigin: nil, imageSize: nil)
 
-        for layer in layers {
+        for (index, layer) in layers.enumerated() {
             try Task.checkCancellation()
+            // Per-layer scale (preview with a resize reset) or the uniform one.
+            let scaling: (geometryScale: Double, previewBase: Int?) =
+                layerScaling?(index) ?? (geometryScale: geometryScale, previewBase: previewBaseDimension)
 
             // Hidden layers render nothing. BorderRenderer.applyLayers filters
             // its own layers, but `.gpuEffect` is dispatched here, so the
@@ -249,8 +261,8 @@ public actor FrameProcessor {
                     to: result.image,
                     sourceImage: sourceImage,
                     exif: exif,
-                    previewBaseDimension: previewBaseDimension,
-                    geometryScale: geometryScale,
+                    previewBaseDimension: scaling.previewBase,
+                    geometryScale: scaling.geometryScale,
                     sourceIdentity: sourceIdentity
                 )
             }
