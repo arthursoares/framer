@@ -1,0 +1,190 @@
+name: TestFlight
+
+# Version-tag pushes (vX.Y.Z) archive the iOS app (FramerMobile) and upload it
+# to App Store Connect, where it appears in TestFlight after processing.
+# Manual dispatch re-uploads an existing tag (it gets a new build number).
+#
+# Required secrets (repository or the `testflight` environment):
+#   ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8_BASE64   App Store Connect API key (App Manager)
+#   IOS_DIST_CERT_P12_BASE64, IOS_DIST_CERT_PASSWORD  Apple Distribution certificate + key
+#   IOS_APPSTORE_PROFILE_BASE64                    App Store profile for com.arthursoares.FramerApp
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing version tag to upload (vX.Y.Z)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: testflight-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  upload:
+    name: archive FramerMobile and upload to TestFlight
+    runs-on: macos-26
+    timeout-minutes: 60
+    environment: testflight
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+      BUNDLE_ID: com.arthursoares.FramerApp
+      TEAM_ID: QLW5M4WG7H
+      XCODE_APP: /Applications/Xcode_26.6.app
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+
+      # The app bundles assets/textures (~340 MB of Git LFS objects). Cache them
+      # so a release only spends LFS bandwidth on textures that changed.
+      - name: List LFS objects
+        run: git lfs ls-files --long | cut -d' ' -f1 | sort > .lfs-ids
+
+      - name: Restore LFS cache
+        uses: actions/cache@v4
+        with:
+          path: .git/lfs
+          key: lfs-${{ hashFiles('.lfs-ids') }}
+          restore-keys: lfs-
+
+      - name: Fetch LFS textures
+        run: git lfs pull
+
+      - name: Select Xcode
+        run: |
+          sudo xcode-select -s "$XCODE_APP"
+          xcodebuild -version
+
+      - name: Derive version and build number
+        run: |
+          VERSION="${TAG#v}"
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Tag '$TAG' is not in vX.Y.Z form"
+            exit 1
+          fi
+          # Build numbers must increase on every upload; the offset keeps CI
+          # builds above the hand-uploaded ones.
+          BUILD=$((GITHUB_RUN_NUMBER + 100))
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "BUILD=$BUILD" >> "$GITHUB_ENV"
+          echo "Framer $VERSION ($BUILD)"
+
+      - name: Install signing certificate, profile and API key
+        env:
+          IOS_DIST_CERT_P12_BASE64: ${{ secrets.IOS_DIST_CERT_P12_BASE64 }}
+          IOS_DIST_CERT_PASSWORD: ${{ secrets.IOS_DIST_CERT_PASSWORD }}
+          IOS_APPSTORE_PROFILE_BASE64: ${{ secrets.IOS_APPSTORE_PROFILE_BASE64 }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_KEY_P8_BASE64: ${{ secrets.ASC_KEY_P8_BASE64 }}
+        run: |
+          set -euo pipefail
+          for name in IOS_DIST_CERT_P12_BASE64 IOS_DIST_CERT_PASSWORD IOS_APPSTORE_PROFILE_BASE64 ASC_KEY_ID ASC_KEY_P8_BASE64; do
+            if [[ -z "${!name}" ]]; then echo "::error::Missing secret $name"; exit 1; fi
+          done
+
+          KEYCHAIN="$RUNNER_TEMP/signing.keychain-db"
+          KEYCHAIN_PASSWORD="$(uuidgen)"
+          printf '%s' "$IOS_DIST_CERT_P12_BASE64" | base64 --decode > "$RUNNER_TEMP/dist.p12"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security import "$RUNNER_TEMP/dist.p12" -P "$IOS_DIST_CERT_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN"
+          security set-key-partition-list -S apple-tool:,apple: -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" >/dev/null
+          security list-keychain -d user -s "$KEYCHAIN"
+          rm -f "$RUNNER_TEMP/dist.p12"
+          echo "KEYCHAIN=$KEYCHAIN" >> "$GITHUB_ENV"
+
+          PROFILE="$RUNNER_TEMP/appstore.mobileprovision"
+          printf '%s' "$IOS_APPSTORE_PROFILE_BASE64" | base64 --decode > "$PROFILE"
+          security cms -D -i "$PROFILE" > "$RUNNER_TEMP/profile.plist"
+          PROFILE_NAME="$(/usr/libexec/PlistBuddy -c 'Print :Name' "$RUNNER_TEMP/profile.plist")"
+          PROFILE_UUID="$(/usr/libexec/PlistBuddy -c 'Print :UUID' "$RUNNER_TEMP/profile.plist")"
+          PROFILE_APP_ID="$(/usr/libexec/PlistBuddy -c 'Print :Entitlements:application-identifier' "$RUNNER_TEMP/profile.plist")"
+          if [[ "$PROFILE_APP_ID" != "$TEAM_ID.$BUNDLE_ID" ]]; then
+            echo "::error::Profile '$PROFILE_NAME' is for $PROFILE_APP_ID, expected $TEAM_ID.$BUNDLE_ID"
+            exit 1
+          fi
+          for dir in "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles" "$HOME/Library/MobileDevice/Provisioning Profiles"; do
+            mkdir -p "$dir"
+            cp "$PROFILE" "$dir/$PROFILE_UUID.mobileprovision"
+          done
+          echo "PROFILE_NAME=$PROFILE_NAME" >> "$GITHUB_ENV"
+
+          mkdir -p "$RUNNER_TEMP/asc"
+          printf '%s' "$ASC_KEY_P8_BASE64" | base64 --decode > "$RUNNER_TEMP/asc/AuthKey_$ASC_KEY_ID.p8"
+          echo "ASC_KEY_PATH=$RUNNER_TEMP/asc/AuthKey_$ASC_KEY_ID.p8" >> "$GITHUB_ENV"
+
+      # Manual signing must be scoped to the app target: passing
+      # PROVISIONING_PROFILE_SPECIFIER on the xcodebuild command line also hits
+      # the FramerCore SwiftPM resource bundle, which rejects profiles. Local
+      # builds keep automatic signing; only this CI checkout is regenerated.
+      - name: Configure distribution signing for FramerMobile
+        run: |
+          brew install xcodegen
+          yq -i '
+            .targets.FramerMobile.settings.configs.Release.CODE_SIGN_STYLE = "Manual" |
+            .targets.FramerMobile.settings.configs.Release.CODE_SIGN_IDENTITY = "Apple Distribution" |
+            .targets.FramerMobile.settings.configs.Release.PROVISIONING_PROFILE_SPECIFIER = strenv(PROFILE_NAME) |
+            .targets.FramerMobile.settings.configs.Release.MARKETING_VERSION = strenv(VERSION) |
+            .targets.FramerMobile.settings.configs.Release.CURRENT_PROJECT_VERSION = strenv(BUILD)
+          ' project.yml
+          xcodegen generate
+
+      - name: Archive
+        run: |
+          set -o pipefail
+          xcodebuild archive \
+            -project Framer.xcodeproj -scheme FramerMobile -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/FramerMobile.xcarchive" \
+            | xcbeautify
+
+      - name: Export and upload to App Store Connect
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          set -o pipefail
+          python3 - <<'PY'
+          import os, plistlib
+          options = {
+              "method": "app-store-connect",
+              "destination": "upload",
+              "teamID": os.environ["TEAM_ID"],
+              "signingStyle": "manual",
+              "signingCertificate": "Apple Distribution",
+              "provisioningProfiles": {os.environ["BUNDLE_ID"]: os.environ["PROFILE_NAME"]},
+              "uploadSymbols": True,
+              "manageAppVersionAndBuildNumber": False,
+          }
+          with open(os.path.join(os.environ["RUNNER_TEMP"], "ExportOptions.plist"), "wb") as f:
+              plistlib.dump(options, f)
+          PY
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/FramerMobile.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
+            -exportPath "$RUNNER_TEMP/export" \
+            -authenticationKeyPath "$ASC_KEY_PATH" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
+            | xcbeautify
+          {
+            echo "### Uploaded Framer $VERSION ($BUILD) to App Store Connect"
+            echo "It appears in TestFlight after Apple finishes processing (usually 5–30 minutes)."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Remove signing material
+        if: always()
+        run: |
+          if [[ -n "${KEYCHAIN:-}" ]]; then security delete-keychain "$KEYCHAIN" || true; fi
+          rm -rf "$RUNNER_TEMP/asc" "$RUNNER_TEMP/appstore.mobileprovision" "$RUNNER_TEMP/profile.plist"
