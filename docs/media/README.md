@@ -1,8 +1,9 @@
 # Website image credits and recipes
 
-The September 2026 website uses newly generated demo photography and actual
-Framer v2.2.0 output. The photographs do not document real locations or camera
-captures, and no camera metadata is claimed for them.
+The photo gallery uses generated demo photography and real Framer v2.2.0
+output from September 2026. The app screenshots are separate from the gallery.
+The photographs do not document real locations or camera captures, and no
+camera metadata is claimed for them.
 
 ## Demo photography
 
@@ -41,14 +42,22 @@ To apply a recipe to your own photo, download its YAML file and run:
 
 ## Application screenshots
 
-- [app-macos.jpg](app-macos.jpg): actual macOS app, v2.2.0 source build, with the
-  coast photograph and expanded Film preset controls.
-- [app-ios.png](app-ios.png): actual iOS app, v2.2.0 source build in the simulator,
-  with the coast photograph, comparison controls, and layers.
+- [app-macos.jpg](app-macos.jpg): Mac editor from `197e6da`, captured on
+  2026-12-12 with a framed coast photograph and six sample user presets.
+  The editor view was hosted at 2× and resized to 1920 × 1200 for the web.
+- [app-ios.png](app-ios.png): iPhone 17 Pro simulator running the iOS app
+  from `197e6da` on iOS 26.5, captured on 2026-12-12 with the coast photograph,
+  comparison controls and Layers tab. This is the same opaque RGB image as
+  the first iPhone store capture.
 
 Application interfaces were captured directly, not generated or reconstructed.
 The screenshots demonstrate app presets; the separate gallery demonstrates the
 published CLI recipes. These are not intended to show identical preset settings.
+
+The [social card](social.jpg) is a 1200 × 630 crop of the coast study with
+the Framer wordmark and headline. It is promotional artwork, not a screenshot.
+See the [launch assets](../../marketing/README.md) for the store gallery and
+capture notes.
 
 The favicon is the repository's existing Framer app icon. Website fonts are
 Atkinson Hyperlegible Next, distributed under the SIL Open Font License; see

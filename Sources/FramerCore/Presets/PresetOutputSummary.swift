@@ -18,12 +18,22 @@ public enum PresetOutputSummary {
     public static func changes(applying preset: ProcessingConfig, over current: ProcessingConfig) -> [String] {
         let applied = PresetApplication.config(applying: preset, over: current)
         var phrases: [String] = []
-        if applied.outputFormat != current.outputFormat {
+        let next = applied.adaptiveJPEG
+        let previous = current.adaptiveJPEG
+        // Compare effective output, not the UUID or an inactive size budget.
+        let changesPolicy = next?.mode != previous?.mode ||
+            (next?.mode == .targetSize && next?.targetKB != previous?.targetKB)
+        if applied.outputFormat != current.outputFormat || changesPolicy {
             switch applied.outputFormat {
             case .png:
                 phrases.append("PNG")
             case .jpeg(let quality):
-                phrases.append("JPEG \(quality)%")
+                if let next {
+                    let mode = CompositionLayer.adaptiveJPEG(next).layerSummary
+                    phrases.append("Adaptive JPEG · \(mode) (max \(quality)%)")
+                } else {
+                    phrases.append("JPEG \(quality)%")
+                }
             }
         }
         // Stripping can only turn on when applying; it is never switched off.
