@@ -61,7 +61,7 @@ struct LayerStrip: View {
                             .buttonStyle(.plain)
                             .accessibilityElement(children: .ignore)
                             .accessibilityLabel(layer.label)
-                            .accessibilityValue(layer.summary(in: appState.currentConfig))
+                            .accessibilityValue(layer.accessibilitySummary)
                             .accessibilityHint("Opens controls for this layer")
                             .accessibilityAction(named: Text("Move \(layer.label) up")) {
                                 moveLayer(layer.id, direction: .up)
@@ -231,10 +231,8 @@ struct LayerStrip: View {
 
 struct LayerRow: View {
     let layer: CompositionLayer
-    /// Optional so the row renders without app state (tests, previews).
-    @Environment(AppState.self) private var appState: AppState?
 
-    private var summary: String { layer.summary(in: appState?.currentConfig) }
+    private var summary: String { layer.accessibilitySummary }
 
     var body: some View {
         HStack(spacing: 10) {
@@ -385,18 +383,8 @@ extension CompositionLayer {
         // The row title already names the effect; only non-default
         // blend/opacity is worth a second line (empty → line hidden).
         case .shader, .gpuEffect: return compositeSummary
-        case .adaptiveJPEG(let p): return p.summary
+        // Legacy layer: now the Output → Optimize JPEG setting (never listed).
+        case .adaptiveJPEG: return ""
         }
-    }
-
-    /// `accessibilitySummary`, except an Adaptive JPEG layer the export won't
-    /// use (PNG output, or a later enabled Adaptive JPEG layer) reads "Unused"
-    /// instead of advertising its mode.
-    func summary(in config: ProcessingConfig?) -> String {
-        if case .adaptiveJPEG(let p) = self, let config,
-           AdaptiveJPEGLayerStatus.resolve(layerID: p.id, isEnabled: p.enabled, config: config).isUnused {
-            return "Unused"
-        }
-        return accessibilitySummary
     }
 }

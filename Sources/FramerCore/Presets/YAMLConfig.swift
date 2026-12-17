@@ -21,7 +21,17 @@ public enum YAMLConfig {
         var print_height_mm: Double?
         var print_dpi: Int?
         var background_mode: String?
+        /// Output setting "Optimize JPEG": omitted = Off.
+        ///     adaptive_jpeg:
+        ///       mode: balanced        # preserve | balanced | compact | target_size
+        ///       target_kb: 800        # decimal KB, used by target_size
+        var adaptive_jpeg: YAMLAdaptiveJPEGSchema?
         var layers: [YAMLLayerSchema]?
+    }
+
+    struct YAMLAdaptiveJPEGSchema: Codable {
+        var mode: String?
+        var target_kb: Int?
     }
 
     struct YAMLLayerSchema: Codable {
@@ -245,13 +255,17 @@ public enum YAMLConfig {
         var gpu_glitch_color_bleed: Double?
         var gpu_glitch_scanlines: Double?
         var gpu_glitch_tracking_error: Double?
-        // adaptive_jpeg layer. `mode` is preserve | balanced | compact |
-        // target_size; `target_kb` is decimal kilobytes.
+        // Legacy `type: adaptive_jpeg` layer (v3.1.0). Still read, and mapped
+        // into the output-level `adaptive_jpeg` setting; never written.
+        // `mode` is preserve | balanced | compact | target_size; `target_kb`
+        // is decimal kilobytes.
         var mode: String?
         var target_kb: Int?
     }
 
     public static func encode(_ config: ProcessingConfig) throws -> String {
+        // Never write the legacy adaptive_jpeg layer; the setting replaces it.
+        let config = config.migratingLegacyAdaptiveJPEGLayers()
         var schema = YAMLSchema()
         switch config.borderStyle {
         case .solid:
@@ -283,6 +297,12 @@ public enum YAMLConfig {
         if config.outerPadding != 0 { schema.outer_padding = config.outerPadding }
         if config.noMetadata { schema.no_metadata = config.noMetadata }
         if config.backgroundMode != .color { schema.background_mode = config.backgroundMode.rawValue }
+        if let setting = config.jpegOptimization, setting.enabled {
+            schema.adaptive_jpeg = YAMLAdaptiveJPEGSchema(
+                mode: encodeAdaptiveJPEGMode(setting.mode),
+                target_kb: setting.targetKB
+            )
+        }
         if let layers = config.layers {
             schema.layers = layers.map { encodeLayers($0) }
         }
@@ -321,6 +341,12 @@ public enum YAMLConfig {
         if let bm = schema.background_mode, let mode = BackgroundMode(rawValue: bm) {
             config.backgroundMode = mode
         }
+        if let adaptive = schema.adaptive_jpeg {
+            config.jpegOptimization = AdaptiveJPEGLayerParams(
+                mode: decodeAdaptiveJPEGMode(adaptive.mode),
+                targetKB: adaptive.target_kb ?? AdaptiveJPEGLayerParams.defaultTargetKB
+            )
+        }
         if let yamlLayers = schema.layers {
             config.layers = try yamlLayers.enumerated().map { index, layer in
                 guard let decoded = decodeLayers(layer) else {
@@ -333,7 +359,9 @@ public enum YAMLConfig {
             }
         }
 
-        return config
+        // Legacy `type: adaptive_jpeg` layers fold into the setting; an
+        // explicit top-level `adaptive_jpeg` key wins over them.
+        return config.migratingLegacyAdaptiveJPEGLayers()
     }
 
     /// Loads config from a file URL

@@ -66,7 +66,7 @@ final class FrameProcessorTests: XCTestCase {
         try await processor.process(input: sampleURL, output: output, config: config)
         let png = try loadCGImage(from: output)
 
-        config.layers?.insert(.adaptiveJPEG(.init(mode: .targetSize, targetKB: 1)), at: 0)
+        config.jpegOptimization = .init(mode: .targetSize, targetKB: 1)
         XCTAssertNil(config.adaptiveJPEG)
         try await processor.process(input: sampleURL, output: output, config: config)
         XCTAssertEqual(pixelData(for: try loadCGImage(from: output)), pixelData(for: png))
@@ -75,13 +75,12 @@ final class FrameProcessorTests: XCTestCase {
         XCTAssertEqual(pixelData(for: preview), pixelData(for: reference))
     }
 
-    func test_adaptiveJPEG_usesFinalPixelsLastEnabledLayerAndRealByteCount() async throws {
+    func test_adaptiveJPEG_usesFinalPixelsTheOutputSettingAndRealByteCount() async throws {
         let processor = FrameProcessor()
         let output = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID()).jpg")
         defer { try? FileManager.default.removeItem(at: output) }
         var config = ProcessingConfig.default
         let resize = CompositionLayer.resize(.init(maxWidth: 800, maxHeight: 800))
-        let disabled = CompositionLayer.adaptiveJPEG(.init(enabled: false, mode: .targetSize, targetKB: 1))
         config.layers = [resize]
         try await processor.process(input: sampleURL, output: output, config: config)
         let baseline = try Data(contentsOf: output)
@@ -94,14 +93,21 @@ final class FrameProcessorTests: XCTestCase {
             return try XCTUnwrap(props[kCGImagePropertyIPTCDictionary as String] as? NSDictionary)
         }
 
-        config.layers = [resize, disabled]
+        config.jpegOptimization = .init(enabled: false, mode: .targetSize, targetKB: 1)
         XCTAssertNil(config.adaptiveJPEG)
         try await processor.process(input: sampleURL, output: output, config: config)
         XCTAssertEqual(pixelData(for: try loadCGImage(from: output)), baselinePixels)
         XCTAssertEqual(try iptc(in: Data(contentsOf: output)), try iptc(in: baseline))
 
-        let target = CompositionLayer.adaptiveJPEG(.init(mode: .targetSize, targetKB: 80))
-        config.layers = [.adaptiveJPEG(.init(mode: .preserve)), target, resize, disabled]
+        // Off (nil) exports what the same config did before the setting existed
+        // (the CLI check compares raw bytes; ImageIO's IPTC order is not stable).
+        config.jpegOptimization = nil
+        try await processor.process(input: sampleURL, output: output, config: config)
+        XCTAssertEqual(pixelData(for: try loadCGImage(from: output)), baselinePixels)
+        XCTAssertEqual(try Data(contentsOf: output).count, baseline.count)
+
+        let target = AdaptiveJPEGLayerParams(mode: .targetSize, targetKB: 80)
+        config.jpegOptimization = target
         XCTAssertEqual(config.adaptiveJPEG?.id, target.id)
         try await processor.process(input: sampleURL, output: output, config: config)
         let encoded = try Data(contentsOf: output)
@@ -118,11 +124,12 @@ final class FrameProcessorTests: XCTestCase {
 
         config.noMetadata = true
         config.layers = [resize]
+        config.jpegOptimization = nil
         try await processor.process(input: sampleURL, output: output, config: config)
         let plainSize = try Data(contentsOf: output).count
         var previousSize = plainSize
         for mode in [AdaptiveJPEGMode.preserve, .balanced, .compact] {
-            config.layers = [resize, .adaptiveJPEG(.init(mode: mode))]
+            config.jpegOptimization = .init(mode: mode)
             try await processor.process(input: sampleURL, output: output, config: config)
             let data = try Data(contentsOf: output)
             XCTAssertLessThanOrEqual(data.count, previousSize)

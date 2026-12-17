@@ -28,15 +28,15 @@ enum ExportSummary {
         }
     }
 
-    /// Like `formatText(_:)`, but an active Adaptive JPEG layer turns the
-    /// fixed "JPEG 90%" into its policy with the slider as a ceiling —
-    /// "JPEG Balanced, max 90%" / "JPEG ~1000 KB, max 90%".
+    /// Like `formatText(_:)`, but with Optimize JPEG on the quality is the
+    /// upper limit and the policy is named —
+    /// "JPEG 90% · Optimized (Balanced)" / "JPEG 90% · Target ~1000 KB".
     static func formatText(config: ProcessingConfig) -> String {
         guard let adaptive = config.adaptiveJPEG,
               case .jpeg(let quality) = config.outputFormat else {
             return formatText(config.outputFormat)
         }
-        return "JPEG \(adaptive.summary), max \(quality)%"
+        return AdaptiveJPEGCopy.exportSummary(quality: quality, policy: adaptive.summary)
     }
 
     /// The name the first file will get (a `_2` is added only if it is taken).

@@ -70,6 +70,7 @@ final class PreviewUXTests: XCTestCase {
         var encodingOnly = base
         encodingOnly.outputFormat = .png
         encodingOnly.noMetadata = true
+        encodingOnly.jpegOptimization = AdaptiveJPEGLayerParams(mode: .compact)
         XCTAssertFalse(PreviewComparison.isVisualChange(from: base, to: encodingOnly))
         XCTAssertFalse(PreviewComparison.isVisualChange(from: base, to: base))
 

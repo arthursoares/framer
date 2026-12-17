@@ -213,6 +213,9 @@ public struct ProcessingConfig: Equatable, Sendable {
     public var noMetadata: Bool
     public var backgroundMode: BackgroundMode
     public var layers: [CompositionLayer]?
+    /// Output setting "Optimize JPEG" (Adaptive JPEG). nil = Off. Only used
+    /// for JPEG output — encoders read the effective `adaptiveJPEG`.
+    public var jpegOptimization: AdaptiveJPEGLayerParams?
 
     public init(
         borderStyle: BorderStyle = .solid,
@@ -226,7 +229,8 @@ public struct ProcessingConfig: Equatable, Sendable {
         outerPadding: Int = 0,
         noMetadata: Bool = false,
         backgroundMode: BackgroundMode = .color,
-        layers: [CompositionLayer]? = nil
+        layers: [CompositionLayer]? = nil,
+        jpegOptimization: AdaptiveJPEGLayerParams? = nil
     ) {
         self.borderStyle = borderStyle
         self.borderThickness = borderThickness
@@ -240,6 +244,7 @@ public struct ProcessingConfig: Equatable, Sendable {
         self.noMetadata = noMetadata
         self.backgroundMode = backgroundMode
         self.layers = layers
+        self.jpegOptimization = jpegOptimization
     }
 
     public static let `default` = ProcessingConfig()
@@ -251,7 +256,7 @@ extension ProcessingConfig: Codable {
         case borderStyle, borderThickness, borderColor, padding
         case outputFormat, instagramMaxSize, postProcess
         case backgroundColor, outerPadding, noMetadata
-        case backgroundMode, layers
+        case backgroundMode, layers, jpegOptimization
     }
 
     public init(from decoder: Decoder) throws {
@@ -269,6 +274,10 @@ extension ProcessingConfig: Codable {
         noMetadata = (try? container.decodeIfPresent(Bool.self, forKey: .noMetadata)) ?? false
         backgroundMode = (try? container.decodeIfPresent(BackgroundMode.self, forKey: .backgroundMode)) ?? .color
         layers = try container.decodeIfPresent([CompositionLayer].self, forKey: .layers)
+        // Tolerant: a malformed value reads as absent rather than hiding the preset.
+        jpegOptimization = try? container.decodeIfPresent(AdaptiveJPEGLayerParams.self, forKey: .jpegOptimization)
+        // v3.1.0 stored Adaptive JPEG as a layer; move it into the setting.
+        self = migratingLegacyAdaptiveJPEGLayers()
     }
 }
 

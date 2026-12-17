@@ -22,13 +22,24 @@ final class PresetOutputSummaryTests: XCTestCase {
     }
 
     func test_adaptiveJPEG_reportsOnlyEffectiveExportChanges() {
-        let current = ProcessingConfig(layers: [.adaptiveJPEG(.init())])
-        var preset = ProcessingConfig(layers: [.adaptiveJPEG(.init(targetKB: 500))])
+        let current = ProcessingConfig(jpegOptimization: .init())
+        var preset = ProcessingConfig(jpegOptimization: .init(targetKB: 500))
+        // Same mode; an inactive size budget or a different UUID is not a change.
         XCTAssertNil(PresetOutputSummary.description(applying: preset, over: current))
-        preset.layers = [.adaptiveJPEG(.init(mode: .targetSize, targetKB: 500))]
+        preset.jpegOptimization = .init(mode: .targetSize, targetKB: 500)
         XCTAssertEqual(PresetOutputSummary.changes(applying: preset, over: current),
-                       ["Adaptive JPEG · Target Size · 500 KB (max 100%)"])
+                       ["JPEG 100% · Target ~500 KB"])
         XCTAssertEqual(PresetOutputSummary.changes(applying: .default, over: current), ["JPEG 100%"])
+    }
+
+    func test_adaptiveJPEG_turningItOnIsReported_andPNGPresetsIgnoreIt() {
+        let preset = ProcessingConfig(jpegOptimization: .init(mode: .balanced))
+        XCTAssertEqual(PresetOutputSummary.changes(applying: preset, over: .default),
+                       ["JPEG 100% · Optimized (Balanced)"])
+
+        var png = preset
+        png.outputFormat = .png
+        XCTAssertEqual(PresetOutputSummary.changes(applying: png, over: .default), ["PNG"])
     }
 
     func test_exifStrippingIsReportedOnlyWhenApplyingTurnsItOn() {
