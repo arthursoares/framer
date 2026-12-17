@@ -7,6 +7,65 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.1.0] - 2026-12-17
+
+Framer 3.1.0 introduces the Adaptive JPEG export layer across macOS, iOS, JSON
+presets, and the CLI; aligns macOS previews, metadata handling, preset imports,
+and batch exports with what actually ships; brings focused editing fixes and
+automated iPhone-only TestFlight builds to iOS; and refreshes the Mac download
+website.
+
+### Added
+
+- Adaptive JPEG export layer (`Add Layer → Export → Adaptive JPEG` on macOS and
+  iOS, JSON presets, and CLI `adaptive_jpeg` YAML layer) with `Preserve`,
+  `Balanced`, and `Compact` modes that compare trial encodes against the
+  finished composition and keep the smallest qualifying file (falling back to
+  normal JPEG), plus `Target Size` for best-effort fitting within a decimal KB
+  budget including metadata.
+- macOS preset import conflict prompts (`Keep Both`, `Replace`, `Skip`) that
+  never overwrite existing presets automatically and preserve unreadable preset
+  files.
+- macOS first-session preset shelf with `Show All`, `Save Preset` in the
+  section header, a shared-settings note, missing LUT/overlay warnings, and
+  pre-export confirmation.
+- iOS caption custom color, export-size badge, keyboard `Done` control,
+  `Reduce Motion` support, and automated iPhone-only TestFlight builds on
+  version tags.
+- Refreshed GitHub Pages site for the Mac download with support/FAQ, privacy,
+  and credits/license pages, plus App Store screenshots and metadata (no app
+  changes).
+
+### Changed
+
+- Adaptive JPEG runs once after all visual layers using the last enabled
+  Adaptive JPEG layer, treats the quality control as a ceiling, and is ignored
+  by PNG exports and previews.
+- macOS multi-preset export sheet now displays `Metadata kept` or
+  `Metadata removed` per version, and `Export Selected` is the primary action
+  when exporting a subset.
+- macOS batch export now reports one combined result with `Retry Failed` and a
+  single Finder reveal.
+- iOS now places framing presets first, enforces size validation with a 50 MP
+  output budget, and has `Share All` confirm partial results first.
+
+### Fixed
+
+- macOS previews and thumbnails now match export proportions, and hidden GPU
+  effects no longer render.
+- macOS `"Strip metadata"` now stays enabled when applying presets, and
+  cancelled batch exports no longer report success.
+- iOS first edit now changes only what you touched, alongside Before/After and
+  compare view fixes.
+
+### Compatibility
+
+- Additive minor release with no breaking API changes.
+- Developer/API additions in `FramerCore`: `PresetApplication`, preset import
+  conflict API, built-in preset identity, `BorderRenderer.outputSize`, and
+  `LayerAssetCheck`; `PresetOutputSummary` now reports `"removes metadata"`
+  instead of `"strips EXIF"` / `"keeps EXIF"`.
+
 ## [3.0.0] - 2026-10-19
 
 Major version for the source-breaking FramerCore saved-palette read API. Native

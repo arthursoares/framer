@@ -10,13 +10,14 @@ The border format is inspired by an old box of photos from my grandfather, featu
 
 ## Features
 
-### New in v3.0.0
-- Explicit CLI validation and single-file source protection
-- Unique desktop export filenames and recoverable saved-palette failures
-- Strict preset layer validation with historical dither compatibility
-- Shared GPU parameter mutations and native macOS/iOS CI checks
+### New in v3.1.0
+- **Adaptive JPEG export layer:** Add `Adaptive JPEG` on macOS, iOS, JSON presets, or the CLI (`adaptive_jpeg`) to pick the smallest qualifying JPEG with `Preserve`, `Balanced`, `Compact`, or a decimal KB `Target Size` budget (for example, shrinking a 3000×1987 JPEG 100 sample from 5.04 MB to 1.48 MB with `Balanced`).
+- **Trustworthy macOS previews and metadata:** Previews and thumbnails now match export proportions, hidden GPU effects no longer render, `"Strip metadata"` stays on when applying presets, and the multi-preset export sheet shows `Metadata kept` or `Metadata removed` per version.
+- **Safer presets and clearer macOS batch exports:** Preset imports ask `Keep Both`, `Replace`, or `Skip` without overwriting and preserve unreadable files; the first-session preset shelf opens on the framing presets with `Save Preset` in the header; batch exports report one combined result with `Retry Failed`, a single Finder reveal, missing LUT/overlay confirmation, and `Export Selected` as primary for subsets.
+- **Focused iOS editing and export safeguards:** First edits change only what you touched, Before/After and compare views are fixed, captions support custom colors, framing presets come first, and exports add an export-size badge, size validation with a 50 MP output budget, `Share All` partial-result confirmation, keyboard `Done`, and `Reduce Motion` support.
+- **iPhone TestFlight builds and refreshed Mac download site:** Version tags now upload iPhone-only TestFlight builds (iOS 17+, maintainer invitations), alongside a refreshed GitHub Pages site with support/FAQ, privacy, and credits/license pages.
 
-See the [v3.0.0 changelog](CHANGELOG.md#300---2026-10-19) for details and compatibility notes.
+See the [v3.1.0 changelog](CHANGELOG.md#310---2026-12-17) for details and compatibility notes.
 
 ### macOS App (SwiftUI)
 - **Photo Library Integration**: Browse and select photos from your library
@@ -96,14 +97,14 @@ Dependencies:
 
 #### macOS app (Apple Silicon and Intel)
 
-Download `Framer-v3.0.0-macos-universal.zip` and
-`Framer-v3.0.0-macos-universal.zip.sha256` from the
+Download `Framer-v3.1.0-macos-universal.zip` and
+`Framer-v3.1.0-macos-universal.zip.sha256` from the
 [latest release](https://github.com/arthursoares/framer/releases/latest).
 Verify and extract the full app:
 
 ```bash
-shasum -a 256 -c Framer-v3.0.0-macos-universal.zip.sha256
-ditto -x -k Framer-v3.0.0-macos-universal.zip ./Framer-download
+shasum -a 256 -c Framer-v3.1.0-macos-universal.zip.sha256
+ditto -x -k Framer-v3.1.0-macos-universal.zip ./Framer-download
 ```
 
 Move the extracted `Framer.app` to Applications. The app requires macOS 14+
@@ -118,13 +119,13 @@ Privacy & Security → Open Anyway**, then confirm **Open**. See
 
 #### CLI (Apple Silicon)
 
-Download `framer-v3.0.0-macos-arm64.tar.gz` and `SHA256SUMS` from the
+Download `framer-v3.1.0-macos-arm64.tar.gz` and `SHA256SUMS` from the
 [latest release](https://github.com/arthursoares/framer/releases/latest).
 Verify and extract the unsigned CLI package:
 
 ```bash
 shasum -a 256 -c SHA256SUMS
-tar -xzf framer-v3.0.0-macos-arm64.tar.gz
+tar -xzf framer-v3.1.0-macos-arm64.tar.gz
 ./framer --version
 ```
 
