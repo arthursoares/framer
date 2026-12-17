@@ -277,7 +277,10 @@ extension ProcessingConfig: Codable {
         // Tolerant: a malformed value reads as absent rather than hiding the preset.
         jpegOptimization = try? container.decodeIfPresent(AdaptiveJPEGLayerParams.self, forKey: .jpegOptimization)
         // v3.1.0 stored Adaptive JPEG as a layer; move it into the setting.
-        self = migratingLegacyAdaptiveJPEGLayers()
+        // A present key (even null or malformed) is the newer, explicit choice.
+        self = migratingLegacyAdaptiveJPEGLayers(
+            adoptingLegacyPolicy: !container.contains(.jpegOptimization)
+        )
     }
 }
 

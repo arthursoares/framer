@@ -8,21 +8,27 @@ extension ProcessingConfig {
     /// Encoder call sites read this, never `jpegOptimization` directly, so a
     /// PNG export can never be affected by a remembered JPEG choice.
     public var adaptiveJPEG: AdaptiveJPEGLayerParams? {
-        guard case .jpeg = outputFormat, let setting = jpegOptimization, setting.enabled else {
-            return nil
+        guard case .jpeg = outputFormat else { return nil }
+        if let setting = jpegOptimization { return setting.enabled ? setting : nil }
+        // A config built in memory can still carry a v3.1.0 legacy layer
+        // (decoding strips them); keep its export behavior unchanged.
+        for case .adaptiveJPEG(let legacy) in (layers ?? []).reversed() where legacy.enabled {
+            return legacy
         }
-        return setting
+        return nil
     }
 
     /// Moves legacy `.adaptiveJPEG` layers (v3.1.0 stored the policy as a
     /// layer) into `jpegOptimization` and removes them from `layers`.
     ///
-    /// - An existing `jpegOptimization` wins over any layer.
+    /// - An existing `jpegOptimization` wins over any layer, and so does an
+    ///   explicit Off (`adoptingLegacyPolicy: false`, e.g. a JSON key that is
+    ///   present but null).
     /// - Otherwise the last *enabled* legacy layer becomes the setting; if
     ///   every legacy layer was disabled the setting stays Off.
     /// - Every `.adaptiveJPEG` layer is stripped either way. The enum case
     ///   itself is kept so old JSON presets keep decoding (house rule 3).
-    public func migratingLegacyAdaptiveJPEGLayers() -> ProcessingConfig {
+    public func migratingLegacyAdaptiveJPEGLayers(adoptingLegacyPolicy: Bool = true) -> ProcessingConfig {
         guard let layers else { return self }
         var legacy: [AdaptiveJPEGLayerParams] = []
         var kept: [CompositionLayer] = []
@@ -35,7 +41,7 @@ extension ProcessingConfig {
         }
         guard !legacy.isEmpty else { return self }
         var result = self
-        if result.jpegOptimization == nil {
+        if adoptingLegacyPolicy, result.jpegOptimization == nil {
             result.jpegOptimization = legacy.last(where: \.enabled)
         }
         result.layers = kept

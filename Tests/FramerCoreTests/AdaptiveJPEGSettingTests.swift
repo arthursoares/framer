@@ -202,6 +202,38 @@ final class AdaptiveJPEGSettingTests: XCTestCase {
         XCTAssertEqual(decoded.layers, [])
     }
 
+    func test_json_explicitNullKeyIsOff_evenWithALegacyLayer() throws {
+        var object = try XCTUnwrap(JSONSerialization.jsonObject(with: legacyJSON(layers: [
+            .border(BorderLayerParams()),
+            .adaptiveJPEG(AdaptiveJPEGLayerParams(mode: .compact))
+        ])) as? [String: Any])
+        object["jpegOptimization"] = NSNull()
+        let decoded = try JSONDecoder().decode(ProcessingConfig.self, from: JSONSerialization.data(withJSONObject: object))
+        XCTAssertNil(decoded.jpegOptimization)
+        XCTAssertNil(decoded.adaptiveJPEG)
+        XCTAssertEqual(decoded.layers?.count, 1, "the legacy layer is still stripped")
+    }
+
+    func test_inMemoryLegacyLayer_stillDrivesTheExportPolicy() {
+        let legacy = AdaptiveJPEGLayerParams(mode: .compact)
+        var config = ProcessingConfig(outputFormat: .jpeg(quality: 90), layers: [
+            .adaptiveJPEG(AdaptiveJPEGLayerParams(mode: .preserve)),
+            .adaptiveJPEG(legacy),
+            .adaptiveJPEG(AdaptiveJPEGLayerParams(enabled: false, mode: .balanced))
+        ])
+        XCTAssertEqual(config.adaptiveJPEG, legacy, "last enabled legacy layer, as in v3.1.0")
+
+        config.jpegOptimization = AdaptiveJPEGLayerParams(mode: .preserve)
+        XCTAssertEqual(config.adaptiveJPEG?.mode, .preserve, "the setting wins over legacy layers")
+
+        config.jpegOptimization = AdaptiveJPEGLayerParams(enabled: false, mode: .preserve)
+        XCTAssertNil(config.adaptiveJPEG, "an explicit disabled setting wins too")
+
+        config.jpegOptimization = nil
+        config.outputFormat = .png
+        XCTAssertNil(config.adaptiveJPEG)
+    }
+
     func test_json_malformedKeyReadsAsAbsent_insteadOfHidingThePreset() throws {
         var object = try XCTUnwrap(
             JSONSerialization.jsonObject(with: JSONEncoder().encode(ProcessingConfig.default)) as? [String: Any]
