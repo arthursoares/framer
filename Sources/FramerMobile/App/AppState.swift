@@ -13,20 +13,60 @@ enum BottomTab {
     case output
 }
 
+/// The editor always works on an explicit layer stack, so the Layers tab shows
+/// exactly what renders and the first edit changes only the touched setting.
+///
+/// `ProcessingConfig.layers == nil` selects Core's legacy border-only path.
+/// Rendering that path is unchanged; the editor just never starts from it:
+/// new sessions get `makeInitial()`, and presets saved before layers existed
+/// are converted once, when applied, by `editable(_:)`.
+enum EditorConfigDefaults {
+    /// Shown in the Layers tab while a legacy frame (no exact layer equivalent) is active.
+    static let legacyFrameNotice = "This preset uses a classic frame that can’t be combined with layers yet."
+
+    /// A new session: a 20 px white border inside 150 px of white padding.
+    /// This is the same frame the legacy path draws for `ProcessingConfig.default`,
+    /// with no caption (the Layers tab can add one).
+    static func makeInitial() -> ProcessingConfig {
+        editable(.default)
+    }
+
+    /// Returns `config` with its legacy border/padding fields expressed as an
+    /// explicit layer stack that renders identically. Configs that already have
+    /// layers are returned untouched.
+    ///
+    /// Only the solid border style has an exact layer equivalent. Instagram and
+    /// print legacy frames keep rendering through the legacy path (`layers`
+    /// stays nil) rather than being approximated.
+    static func editable(_ config: ProcessingConfig) -> ProcessingConfig {
+        guard config.layers == nil, config.borderStyle == .solid else { return config }
+        var result = config
+        // Legacy padding is white unless the background mode asks for the
+        // photo's dominant colour; gradient modes fall back to dominant too.
+        let paddingFill: LayerFill = config.backgroundMode == .color ? .color(.white) : .dominantColor()
+        result.layers = [
+            .border(BorderLayerParams(thickness: config.borderThickness, color: config.borderColor)),
+            .padding(PaddingLayerParams(thickness: config.padding, fill: paddingFill))
+        ]
+        return result
+    }
+}
+
 @MainActor
 @Observable
 final class AppState {
     var library: [PhotoItem] = []
     var selectedIndex: Int = 0
-    var currentConfig: ProcessingConfig = .default
+    var currentConfig: ProcessingConfig = EditorConfigDefaults.makeInitial()
     var activePresetName: String?
     var appliedPresetConfig: ProcessingConfig?
     var presets: [Preset] = []
     let presetStore: PresetStore
     var presetOperationAlert: PresetOperationAlert?
-    private let fallbackEditorLayers = CompositionLayer.defaultLayers()
 
     // UI state
+    /// Before/After: true while the original photo is shown instead of the edit.
+    var showingOriginal = false
     var activeTab: BottomTab = .presets
     var showingSavePresetSheet = false
     var showingPhotosPicker = false
@@ -252,19 +292,45 @@ final class AppState {
         currentConfig = applied
     }
 
+    /// Makes `preset` the current settings. "Strip metadata" is sticky: a preset
+    /// may turn it on, never silently off. A preset saved before layers existed
+    /// is converted to an explicit layer stack here, once, so editing it later
+    /// changes only the touched setting.
+    func applyPreset(_ preset: Preset) {
+        let applied = EditorConfigDefaults.editable(
+            PresetApplication.config(applying: preset.config, over: currentConfig)
+        )
+        currentConfig = applied
+        activePresetName = preset.name
+        appliedPresetConfig = applied
+        // Applying a preset is an edit: show its result, not the stale "Before".
+        showingOriginal = false
+    }
+
+    /// True while a legacy Instagram/print frame is active: it renders through
+    /// the legacy path and has no layer equivalent, so layers can't be added
+    /// without silently dropping the frame (see `EditorConfigDefaults`).
+    var usesLegacyFrame: Bool { currentConfig.layers == nil }
+
+    /// The layer stack the Layers tab shows. It is always the stack that renders;
+    /// empty only for a legacy frame. Writes are ignored in that case.
     var editorLayers: [CompositionLayer] {
-        get { currentConfig.layers ?? fallbackEditorLayers }
-        set { currentConfig.layers = newValue }
+        get { currentConfig.layers ?? [] }
+        set {
+            guard !usesLegacyFrame else { return }
+            currentConfig.layers = newValue
+        }
     }
 
     // MARK: - Photo Management
 
+    /// Adds photos and selects the first one just added, so an import visibly
+    /// lands on something new instead of leaving the old selection in place.
     func addPhotos(_ items: [PhotoItem]) {
-        let wasEmpty = library.isEmpty
+        guard !items.isEmpty else { return }
+        let firstNewIndex = library.count
         library.append(contentsOf: items)
-        if wasEmpty && !items.isEmpty {
-            selectedIndex = 0
-        }
+        selectedIndex = firstNewIndex
     }
 
     func rotateItem(_ id: PhotoItem.ID, clockwise: Bool) {

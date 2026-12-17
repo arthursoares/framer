@@ -1,6 +1,32 @@
 import SwiftUI
 import FramerCore
 
+/// The order the preset strip shows cards in.
+///
+/// `PresetStore.list()` sorts by name, which puts the capitalised "GPU …" and
+/// "Shader …" effect presets ahead of the lowercase framing ones. A first
+/// session should meet plain framing before effects, and someone with saved
+/// presets should find those first. Built-ins are recognised by identity, not
+/// name, so renaming or updating one doesn't move it.
+enum MobilePresetShelf {
+    /// Presets the person saved, then the framing built-ins in Core's
+    /// simplest-first order, then the effect built-ins. Each group keeps the
+    /// store's order. Independent of the active preset, so applying a card never
+    /// reshuffles the strip.
+    static func ordered(_ presets: [Preset]) -> [Preset] {
+        let builtIns = PresetStore.builtInPresetIDs
+        let framingIDs = PresetStore.framingPresetIDs
+        let framingSet = Set(framingIDs)
+        let saved = presets.filter { !builtIns.contains($0.id) }
+        let framing = framingIDs.compactMap { id in presets.first { $0.id == id } }
+        let effects = presets.filter { builtIns.contains($0.id) && !framingSet.contains($0.id) }
+        return saved + framing + effects
+    }
+
+    /// Shown instead of preset cards while there is no photo to preview them on.
+    static let noPhotoHint = "Add a photo to preview presets"
+}
+
 struct PresetStrip: View {
     @Environment(AppState.self) var appState
     let cache: PresetPreviewCache
@@ -12,11 +38,7 @@ struct PresetStrip: View {
     @State private var pendingUpdate: Preset?
 
     private func apply(_ preset: Preset) {
-        // "Strip metadata" is sticky: a preset may turn it on, never silently off.
-        let applied = PresetApplication.config(applying: preset.config, over: appState.currentConfig)
-        appState.currentConfig = applied
-        appState.activePresetName = preset.name
-        appState.appliedPresetConfig = applied
+        appState.applyPreset(preset)
     }
 
     @ViewBuilder
@@ -94,26 +116,7 @@ struct PresetStrip: View {
 
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
-                ForEach(appState.presets) { preset in
-                    presetCard(preset)
-                    .confirmationDialog(
-                        "Delete “\(preset.name)”?",
-                        isPresented: Binding(
-                            get: { pendingDeletion?.id == preset.id },
-                            set: { if !$0, pendingDeletion?.id == preset.id { pendingDeletion = nil } }
-                        ),
-                        titleVisibility: .visible
-                    ) {
-                        Button("Delete Preset", role: .destructive) {
-                            appState.deletePreset(preset)
-                            pendingDeletion = nil
-                        }
-                        Button("Cancel", role: .cancel) { pendingDeletion = nil }
-                    } message: {
-                        Text("This removes the saved preset from Framer.")
-                    }
-                }
-
+                // Save and Import lead the strip so they never sit behind a long scroll.
                 // Save card
                 Button {
                     saveText = suggestedPresetName
@@ -168,6 +171,35 @@ struct PresetStrip: View {
                     .frame(width: 72)
                 }
                 .buttonStyle(.plain)
+
+                if appState.selectedPhoto == nil {
+                    // Cards without a photo would be blank thumbnails.
+                    Text(MobilePresetShelf.noPhotoHint)
+                        .font(AppFont.body(13))
+                        .foregroundStyle(Color.text3)
+                        .padding(.horizontal, 8)
+                        .frame(maxHeight: .infinity)
+                } else {
+                    ForEach(MobilePresetShelf.ordered(appState.presets)) { preset in
+                        presetCard(preset)
+                        .confirmationDialog(
+                            "Delete “\(preset.name)”?",
+                            isPresented: Binding(
+                                get: { pendingDeletion?.id == preset.id },
+                                set: { if !$0, pendingDeletion?.id == preset.id { pendingDeletion = nil } }
+                            ),
+                            titleVisibility: .visible
+                        ) {
+                            Button("Delete Preset", role: .destructive) {
+                                appState.deletePreset(preset)
+                                pendingDeletion = nil
+                            }
+                            Button("Cancel", role: .cancel) { pendingDeletion = nil }
+                        } message: {
+                            Text("This removes the saved preset from Framer.")
+                        }
+                    }
+                }
             }
             .padding(.horizontal, 16)
         }

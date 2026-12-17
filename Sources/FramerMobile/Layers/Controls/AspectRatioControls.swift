@@ -44,34 +44,22 @@ struct AspectRatioControls: View {
             }
 
             if isCustom {
-                HStack(spacing: 8) {
-                    ControlRow(label: "Width") {
-                        TextField("", value: Binding(
-                            get: { params.ratioWidth },
-                            set: {
-                                var updated = params
-                                updated.ratioWidth = max(1, $0)
-                                updated.isCustomRatio = true
-                                onChange(updated)
-                            }
-                        ), format: .number)
-                        .keyboardType(.numberPad)
-                        .textFieldStyle(.roundedBorder)
-                        .monospacedDigit()
+                HStack(alignment: .top, spacing: 8) {
+                    DimensionField(
+                        label: "Width", value: params.ratioWidth, range: DimensionInput.ratioRange, unit: ""
+                    ) {
+                        var updated = params
+                        updated.ratioWidth = $0
+                        updated.isCustomRatio = true
+                        onChange(updated)
                     }
-                    ControlRow(label: "Height") {
-                        TextField("", value: Binding(
-                            get: { params.ratioHeight },
-                            set: {
-                                var updated = params
-                                updated.ratioHeight = max(1, $0)
-                                updated.isCustomRatio = true
-                                onChange(updated)
-                            }
-                        ), format: .number)
-                        .keyboardType(.numberPad)
-                        .textFieldStyle(.roundedBorder)
-                        .monospacedDigit()
+                    DimensionField(
+                        label: "Height", value: params.ratioHeight, range: DimensionInput.ratioRange, unit: ""
+                    ) {
+                        var updated = params
+                        updated.ratioHeight = $0
+                        updated.isCustomRatio = true
+                        onChange(updated)
                     }
                 }
             }

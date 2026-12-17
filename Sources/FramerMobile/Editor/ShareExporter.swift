@@ -11,6 +11,40 @@ struct ShareRenderResult: Sendable {
     let files: [URL]
     let failedCount: Int
     let wasCancelled: Bool
+    /// Which photos failed and why, in input order.
+    let failures: [ShareFailure]
+
+    init(
+        workDirectory: URL,
+        files: [URL],
+        failedCount: Int,
+        wasCancelled: Bool,
+        failures: [ShareFailure] = []
+    ) {
+        self.workDirectory = workDirectory
+        self.files = files
+        self.failedCount = failedCount
+        self.wasCancelled = wasCancelled
+        self.failures = failures
+    }
+}
+
+/// One photo that could not be prepared for sharing.
+struct ShareFailure: Sendable, Equatable {
+    /// The library photo that failed, so "Retry Failed" can render just those.
+    let itemID: PhotoItem.ID
+    let fileName: String
+    /// Short, user-facing reason, e.g. "Couldn’t be opened."
+    let reason: String
+
+    /// Maps a render error to a brief reason; never exposes file paths.
+    nonisolated static func reason(for error: Error) -> String {
+        switch error as? FramerError {
+        case .invalidImage: return "Couldn’t be opened."
+        case .encodingFailed, .unsupportedFormat: return "Couldn’t be exported in this format."
+        default: return "Couldn’t be processed."
+        }
+    }
 }
 
 /// Owns one in-flight share render: progress for the overlay, and Cancel.
@@ -120,15 +154,19 @@ enum ShareExporter {
             try FileManager.default.createDirectory(at: workDirectory, withIntermediateDirectories: true)
         } catch {
             return ShareRenderResult(
-                workDirectory: workDirectory, files: [], failedCount: items.count, wasCancelled: false
+                workDirectory: workDirectory, files: [], failedCount: items.count, wasCancelled: false,
+                failures: items.map {
+                    ShareFailure(itemID: $0.id, fileName: $0.url.lastPathComponent, reason: "Couldn’t be processed.")
+                }
             )
         }
 
         var rendered: [(index: Int, url: URL)] = []
+        var failed: [(index: Int, failure: ShareFailure)] = []
         var failedCount = 0
         var completedCount = 0
 
-        await withTaskGroup(of: (Int, URL?).self) { group in
+        await withTaskGroup(of: (Int, RenderOutcome).self) { group in
             var nextIndex = 0
 
             func enqueue() {
@@ -143,12 +181,22 @@ enum ShareExporter {
 
             for _ in 0..<max(1, maxConcurrency) { enqueue() }
 
-            while let (index, url) = await group.next() {
+            while let (index, outcome) = await group.next() {
                 completedCount += 1
-                if let url {
+                switch outcome {
+                case .rendered(let url):
                     rendered.append((index, url))
-                } else if !Task.isCancelled {
-                    failedCount += 1
+                case .failed(let reason):
+                    if !Task.isCancelled {
+                        failedCount += 1
+                        failed.append((index, ShareFailure(
+                            itemID: items[index].id,
+                            fileName: items[index].url.lastPathComponent,
+                            reason: reason
+                        )))
+                    }
+                case .cancelled:
+                    break
                 }
                 await onProgress(completedCount)
                 enqueue()
@@ -164,16 +212,27 @@ enum ShareExporter {
             workDirectory: workDirectory,
             files: rendered.sorted { $0.index < $1.index }.map(\.url),
             failedCount: failedCount,
-            wasCancelled: false
+            wasCancelled: false,
+            failures: failed.sorted { $0.index < $1.index }.map(\.failure)
         )
+    }
+
+    private enum RenderOutcome: Sendable {
+        case rendered(URL)
+        case failed(reason: String)
+        case cancelled
     }
 
     private nonisolated static func renderOne(
         item: PhotoItem,
         config: ProcessingConfig,
         workDirectory: URL
-    ) async -> URL? {
-        guard !Task.isCancelled else { return nil }
+    ) async -> RenderOutcome {
+        guard !Task.isCancelled else { return .cancelled }
+        // Presets and imports can carry sizes the size fields would have refused.
+        if let reason = OutputBudget.refusalReason(for: item.url, config: config, rotation: item.rotation) {
+            return .failed(reason: reason)
+        }
         let folder = workDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         let output = folder.appendingPathComponent(
             ShareFileNaming.exportFileName(sourceName: item.url.lastPathComponent, format: config.outputFormat)
@@ -185,12 +244,12 @@ enum ShareExporter {
             )
             guard !Task.isCancelled else {
                 try? FileManager.default.removeItem(at: folder)
-                return nil
+                return .cancelled
             }
-            return output
+            return .rendered(output)
         } catch {
             try? FileManager.default.removeItem(at: folder)
-            return nil
+            return .failed(reason: ShareFailure.reason(for: error))
         }
     }
 }

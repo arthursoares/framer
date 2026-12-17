@@ -278,7 +278,7 @@ struct GPUEffectControls: View {
                 }
             }
 
-            if case .glitch(let common, let geometry, let color, let payload) = params.params,
+            if case .glitch = params.params,
                params.kind == .pixelSort {
                 ControlRow(label: "Direction") {
                     Picker("Direction", selection: glitchDirectionBinding) {

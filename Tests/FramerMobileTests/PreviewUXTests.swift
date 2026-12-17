@@ -42,6 +42,88 @@ final class PreviewUXTests: XCTestCase {
         XCTAssertNil(state.update(isPressing: false, isDragging: false, currentMode: false))
     }
 
+    func test_editDuringHoldFromBeforeDoesNotRestoreStaleBefore() {
+        var state = PreviewArea.ComparisonPressState()
+
+        // Before is selected; the user holds, then an edit resets it to After.
+        XCTAssertEqual(state.update(isPressing: true, isDragging: false, currentMode: true), true)
+        state.observe(showingOriginal: false)
+
+        XCTAssertNil(state.update(isPressing: false, isDragging: false, currentMode: false))
+    }
+
+    func test_holdStillRestoresWhenNothingResetsComparisonDuringIt() {
+        var state = PreviewArea.ComparisonPressState()
+
+        XCTAssertEqual(state.update(isPressing: true, isDragging: false, currentMode: false), true)
+        state.observe(showingOriginal: true)
+        XCTAssertEqual(state.update(isPressing: false, isDragging: false, currentMode: true), false)
+
+        // Observing with no hold in progress changes nothing.
+        state.observe(showingOriginal: false)
+        XCTAssertNil(state.update(isPressing: false, isDragging: false, currentMode: false))
+    }
+
+    func test_beforeReturnsToEditedOnlyForEditsThatChangeThePicture() {
+        let base = ProcessingConfig(layers: [.border(BorderLayerParams())])
+
+        var encodingOnly = base
+        encodingOnly.outputFormat = .png
+        encodingOnly.noMetadata = true
+        XCTAssertFalse(PreviewComparison.isVisualChange(from: base, to: encodingOnly))
+        XCTAssertFalse(PreviewComparison.isVisualChange(from: base, to: base))
+
+        var edited = base
+        edited.layers = [.border(BorderLayerParams(thickness: .pixels(40)))]
+        XCTAssertTrue(PreviewComparison.isVisualChange(from: base, to: edited))
+
+        var presetApplied = encodingOnly
+        presetApplied.layers = []
+        XCTAssertTrue(PreviewComparison.isVisualChange(from: base, to: presetApplied))
+    }
+
+    func test_exportSizeFollowsOrientationRotationAndLayerStack() {
+        let layers: [CompositionLayer] = [
+            .border(BorderLayerParams(thickness: .pixels(20))),
+            .padding(PaddingLayerParams(thickness: 100))
+        ]
+        let source = CGSize(width: 6000, height: 4000)
+
+        XCTAssertEqual(
+            PreviewViewModel.exportSize(sourcePixels: source, exifOrientation: 1, rotation: 0, layers: layers),
+            CGSize(width: 6240, height: 4240)
+        )
+        // EXIF 6 (portrait capture) and a 90° user rotation each swap the sides.
+        XCTAssertEqual(
+            PreviewViewModel.exportSize(sourcePixels: source, exifOrientation: 6, rotation: 0, layers: layers),
+            CGSize(width: 4240, height: 6240)
+        )
+        XCTAssertEqual(
+            PreviewViewModel.exportSize(sourcePixels: source, exifOrientation: 1, rotation: 270, layers: layers),
+            CGSize(width: 4240, height: 6240)
+        )
+        XCTAssertEqual(
+            PreviewViewModel.exportSize(sourcePixels: source, exifOrientation: 6, rotation: 90, layers: layers),
+            CGSize(width: 6240, height: 4240)
+        )
+        XCTAssertEqual(
+            PreviewViewModel.exportSize(
+                sourcePixels: source, exifOrientation: 1, rotation: 0,
+                layers: [.canvas(CanvasLayerParams(width: 1080, height: 1350))]
+            ),
+            CGSize(width: 1080, height: 1350)
+        )
+    }
+
+    func test_exportSizeIsUnknownForLegacyConfigsAndMissingFiles() {
+        let missing = URL(fileURLWithPath: "/tmp/does-not-exist-\(UUID().uuidString).jpg")
+
+        XCTAssertNil(PreviewViewModel.exportSize(for: missing, config: .default, rotation: 0))
+        XCTAssertNil(PreviewViewModel.exportSize(
+            for: missing, config: ProcessingConfig(layers: []), rotation: 0
+        ))
+    }
+
     func test_requestStateClearsDifferentPhotoButRetainsSamePhotoPreview() async throws {
         let renderer = ControlledMobileUXRenderer()
         let viewModel = PreviewViewModel(renderer: { url, config, rotation in
@@ -62,7 +144,7 @@ final class PreviewUXTests: XCTestCase {
 
         let differentPhotoTask = try XCTUnwrap(viewModel.updatePreview(for: second, config: .default))
         XCTAssertNil(viewModel.previewImage)
-        XCTAssertNil(viewModel.outputSize)
+        XCTAssertNil(viewModel.exportSize)
         XCTAssertTrue(viewModel.isLoading)
 
         XCTAssertNil(viewModel.updatePreview(for: nil, config: .default))
@@ -116,7 +198,8 @@ final class PreviewUXTests: XCTestCase {
             },
             originalLoader: { url, rotation in
                 try await loader.load(url: url, rotation: rotation)
-            }
+            },
+            exportSizer: { _, _, _ in CGSize(width: 5, height: 4) }
         )
         let item = PhotoItem(url: URL(fileURLWithPath: "/tmp/mobile-retry.jpg"))
 
@@ -131,7 +214,7 @@ final class PreviewUXTests: XCTestCase {
         await renderer.waitUntilStarted(requestCount: 2)
         await renderer.finish(request: 1, result: .success(Self.image(width: 5, height: 4)))
         await retryPreviewTask.value
-        XCTAssertEqual(viewModel.outputSize, CGSize(width: 5, height: 4))
+        XCTAssertEqual(viewModel.exportSize, CGSize(width: 5, height: 4))
 
         let failedOriginalTask = try XCTUnwrap(viewModel.loadOriginalIfNeeded(for: item))
         await loader.waitUntilStarted(requestCount: 1)

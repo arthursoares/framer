@@ -3,9 +3,35 @@ import FramerCore
 
 // MARK: - Caption Controls
 
+/// Where a caption's custom colour starts when the user leaves Dominant/Invert.
+enum CaptionColorDefaults {
+    /// Black or white, whichever reads against the frame the caption sits on:
+    /// the last visible solid padding fill, else the last visible border colour.
+    /// Falls back to black (the caption layer's own default) with no solid frame.
+    static func startColor(behind layers: [CompositionLayer]) -> CodableColor {
+        var frame: CodableColor?
+        for layer in layers where layer.isEnabled {
+            switch layer {
+            case .padding(let p):
+                if case .color(let c) = p.fill, p.thickness > 0 { frame = c }
+            case .border(let b):
+                if frame == nil, b.thickness != .pixels(0) { frame = b.color }
+            default:
+                break
+            }
+        }
+        guard let frame else { return .black }
+        let luminance = 0.299 * frame.red + 0.587 * frame.green + 0.114 * frame.blue
+        return luminance > 0.5 ? .black : .white
+    }
+}
+
 struct CaptionControls: View {
+    @Environment(AppState.self) private var appState
     var params: CaptionLayerParams
     var onChange: (CaptionLayerParams) -> Void
+    /// The last custom colour, so Custom → Dominant → Custom returns to it.
+    @State private var lastCustomColor: CodableColor?
 
     var body: some View {
         VStack(spacing: 8) {
@@ -97,10 +123,15 @@ struct CaptionControls: View {
                         },
                         set: { idx in
                             var p = params
+                            if case .fixed(let current) = p.fontColorMode { lastCustomColor = current }
                             switch idx {
                             case 1: p.fontColorMode = .dominant()
                             case 2: p.fontColorMode = .dominantInverted()
-                            default: p.fontColorMode = .fixed(p.fontColor)
+                            default:
+                                if case .fixed = p.fontColorMode { break }
+                                p.fontColorMode = .fixed(
+                                    lastCustomColor ?? CaptionColorDefaults.startColor(behind: appState.editorLayers)
+                                )
                             }
                             onChange(p)
                         }
@@ -110,6 +141,28 @@ struct CaptionControls: View {
                         Text("Invert").tag(2)
                     }
                     .pickerStyle(.segmented)
+                }
+
+                if case .fixed(let color) = params.fontColorMode {
+                    ControlRow(label: "Custom Color") {
+                        ColorPicker(
+                            "Custom Color",
+                            selection: Binding(
+                                get: { Color(cgColor: color.cgColor) },
+                                set: { newColor in
+                                    guard let hex = newColor.hexString,
+                                          let custom = try? CodableColor(hex: hex) else { return }
+                                    var p = params
+                                    p.fontColorMode = .fixed(custom)
+                                    lastCustomColor = custom
+                                    onChange(p)
+                                }
+                            ),
+                            supportsOpacity: false
+                        )
+                        .labelsHidden()
+                        .accessibilityLabel("Caption Custom Color")
+                    }
                 }
 
                 // Saturation/lightness for dominant caption colors

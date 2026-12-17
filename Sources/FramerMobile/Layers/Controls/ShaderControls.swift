@@ -1073,7 +1073,7 @@ struct ShaderControls: View {
     @ViewBuilder
     private func styleSliderRows(
         _ rows: [(String, Double, ClosedRange<Double>, Double, Double)],
-        onSet: @escaping (String, Double) -> Void
+        onSet: @escaping @MainActor (String, Double) -> Void
     ) -> some View {
         ForEach(rows, id: \.0) { row in
             sliderRow(
@@ -1096,11 +1096,17 @@ struct ShaderControls: View {
         range: ClosedRange<Double>,
         step: Double,
         resetValue: Double? = nil,
-        onSet: @escaping @Sendable (Double) -> Void
+        onSet: @escaping @MainActor (Double) -> Void
     ) -> some View {
         ControlRow(label: label) {
             HStack {
-                Slider(value: Binding(get: { value }, set: onSet), in: range, step: step)
+                Slider(
+                    value: Binding(get: { value }, set: { newValue in
+                        MainActor.assumeIsolated { onSet(newValue) }
+                    }),
+                    in: range,
+                    step: step
+                )
                 Text(step >= 1 ? "\(Int(value.rounded()))" : String(format: "%.2f", value))
                     .font(AppFont.mono(12))
                     .foregroundStyle(Color.text1)
