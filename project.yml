@@ -99,7 +99,7 @@ targets:
         INFOPLIST_KEY_CFBundleDisplayName: "Framer"
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UISupportedInterfaceOrientations: "UIInterfaceOrientationPortrait"
-        INFOPLIST_KEY_NSPhotoLibraryUsageDescription: "Framer needs access to your photo library to select and process photos."
+        INFOPLIST_KEY_NSPhotoLibraryUsageDescription: "Framer needs access to your photo library so you can select and edit photos."
         INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription: "Framer saves your framed photos to your photo library."
         # No custom/non-exempt encryption: skips the export-compliance prompt on every build.
         INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO

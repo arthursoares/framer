@@ -1231,7 +1231,7 @@
 				INFOPLIST_KEY_CFBundleDisplayName = Framer;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Framer saves your framed photos to your photo library.";
-				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Framer needs access to your photo library to select and process photos.";
+				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Framer needs access to your photo library so you can select and edit photos.";
 				INFOPLIST_KEY_UIAppFonts = "[AtkinsonHyperlegibleNext-Regular.ttf, AtkinsonHyperlegibleNext-Medium.ttf, AtkinsonHyperlegibleNext-SemiBold.ttf, AtkinsonHyperlegibleNext-Bold.ttf, SourceCodePro-Regular.ttf, SourceCodePro-Medium.ttf]";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
@@ -1282,7 +1282,7 @@
 				INFOPLIST_KEY_CFBundleDisplayName = Framer;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Framer saves your framed photos to your photo library.";
-				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Framer needs access to your photo library to select and process photos.";
+				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Framer needs access to your photo library so you can select and edit photos.";
 				INFOPLIST_KEY_UIAppFonts = "[AtkinsonHyperlegibleNext-Regular.ttf, AtkinsonHyperlegibleNext-Medium.ttf, AtkinsonHyperlegibleNext-SemiBold.ttf, AtkinsonHyperlegibleNext-Bold.ttf, SourceCodePro-Regular.ttf, SourceCodePro-Medium.ttf]";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
