@@ -10,6 +10,7 @@ public enum LayerCatalogGroup: String, CaseIterable, Identifiable, Sendable {
     case color
     case stylize
     case effects
+    case export
 
     public var id: String { rawValue }
 
@@ -21,6 +22,7 @@ public enum LayerCatalogGroup: String, CaseIterable, Identifiable, Sendable {
         case .color: return "Color"
         case .stylize: return "Stylize"
         case .effects: return "Effects"
+        case .export: return "Export"
         }
     }
 
@@ -33,6 +35,7 @@ public enum LayerCatalogGroup: String, CaseIterable, Identifiable, Sendable {
         case .color: return "paintpalette"
         case .stylize: return "wand.and.stars"
         case .effects: return "bolt"
+        case .export: return "square.and.arrow.up"
         }
     }
 }
@@ -127,6 +130,7 @@ public enum LayerCatalog {
         case .overlay(let p): return "overlay.\(p.kind.rawValue)"
         case .shader(let p): return "shader.\(p.style.rawValue)"
         case .gpuEffect(let p): return "gpu.\(p.kind.rawValue)"
+        case .adaptiveJPEG: return "adaptiveJPEG"
         }
     }
 
@@ -250,6 +254,11 @@ public enum LayerCatalog {
             gpu(.waveLines, .effects, "Wavy lines driven by brightness."),
             gpu(.noiseField, .effects, "Organic, noise-driven texture field."),
             gpu(.voronoi, .effects, "Mosaic of irregular cells."),
+
+            // Export
+            core("adaptiveJPEG", .export, "Adaptive JPEG", "Optimizes JPEG compression on export without changing the preview.") {
+                .adaptiveJPEG(AdaptiveJPEGLayerParams())
+            },
         ]
     }
 }

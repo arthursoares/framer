@@ -2557,6 +2557,88 @@ public struct ShaderLayerParams: Identifiable, Codable, Equatable, Sendable {
     }
 }
 
+// MARK: - Adaptive JPEG
+
+/// How the Adaptive JPEG export layer chooses its encode quality. Raw values
+/// are stored in presets — never rename or remove cases (house rule 3).
+public enum AdaptiveJPEGMode: String, Codable, CaseIterable, Sendable {
+    /// Favours quality over file size.
+    case preserve
+    /// Default: a middle trade-off between file size and quality.
+    case balanced
+    /// Favours smaller files over quality.
+    case compact
+    /// Search for the highest quality whose file stays within `targetKB`.
+    case targetSize
+
+    public var label: String {
+        switch self {
+        case .preserve: return "Preserve"
+        case .balanced: return "Balanced"
+        case .compact: return "Compact"
+        case .targetSize: return "Target Size"
+        }
+    }
+}
+
+/// Export-time JPEG encode strategy. This layer does not change pixels; the
+/// export path reads it to pick the JPEG quality (see `AdaptiveJPEGMode`).
+public struct AdaptiveJPEGLayerParams: Identifiable, Codable, Equatable, Sendable {
+    /// Allowed `targetKB` range. KB are decimal (1 KB = 1000 bytes), so the
+    /// upper bound is 1 GB.
+    public static let targetKBRange: ClosedRange<Int> = 1...1_000_000
+    public static let defaultTargetKB = 1000
+
+    public let id: UUID
+    public var enabled: Bool
+    public var mode: AdaptiveJPEGMode
+    /// Size budget in decimal kilobytes (1 KB = 1000 bytes). Only consulted
+    /// when `mode == .targetSize`, but always persisted so switching modes
+    /// in the UI keeps the user's number. Always within `targetKBRange`, on
+    /// init, decode and mutation alike, so `targetKB * 1000` cannot overflow.
+    public var targetKB: Int {
+        didSet {
+            let clamped = Self.clampedTargetKB(targetKB)
+            if clamped != targetKB { targetKB = clamped }
+        }
+    }
+
+    private static func clampedTargetKB(_ value: Int) -> Int {
+        max(targetKBRange.lowerBound, min(targetKBRange.upperBound, value))
+    }
+
+    public init(
+        id: UUID = UUID(),
+        enabled: Bool = true,
+        mode: AdaptiveJPEGMode = .balanced,
+        targetKB: Int = AdaptiveJPEGLayerParams.defaultTargetKB
+    ) {
+        self.id = id
+        self.enabled = enabled
+        self.mode = mode
+        self.targetKB = Self.clampedTargetKB(targetKB)
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, enabled, mode, targetKB
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            id: try container.decode(UUID.self, forKey: .id),
+            enabled: try container.decodeIfPresent(Bool.self, forKey: .enabled) ?? true,
+            // Raw-string decode so an unknown FUTURE mode falls back instead
+            // of throwing — a throwing decode makes PresetStore hide the
+            // preset from the library (house rule 3).
+            mode: (try container.decodeIfPresent(String.self, forKey: .mode))
+                .flatMap(AdaptiveJPEGMode.init(rawValue:)) ?? .balanced,
+            targetKB: try container.decodeIfPresent(Int.self, forKey: .targetKB)
+                ?? AdaptiveJPEGLayerParams.defaultTargetKB
+        )
+    }
+}
+
 // MARK: - CompositionLayer
 
 public enum CompositionLayer: Identifiable, Codable, Equatable, Sendable {
@@ -2572,6 +2654,7 @@ public enum CompositionLayer: Identifiable, Codable, Equatable, Sendable {
     case lut(LUTLayerParams)
     case shader(ShaderLayerParams)
     case gpuEffect(GPUEffectLayerParams)
+    case adaptiveJPEG(AdaptiveJPEGLayerParams)
 
     public var id: UUID {
         switch self {
@@ -2587,6 +2670,7 @@ public enum CompositionLayer: Identifiable, Codable, Equatable, Sendable {
         case .lut(let p): return p.id
         case .shader(let p): return p.id
         case .gpuEffect(let p): return p.id
+        case .adaptiveJPEG(let p): return p.id
         }
     }
 
@@ -2604,6 +2688,7 @@ public enum CompositionLayer: Identifiable, Codable, Equatable, Sendable {
         case .lut: return "LUT"
         case .shader(let p): return p.style.label
         case .gpuEffect(let p): return p.kind.label
+        case .adaptiveJPEG: return "Adaptive JPEG"
         }
     }
 
@@ -2622,6 +2707,7 @@ public enum CompositionLayer: Identifiable, Codable, Equatable, Sendable {
             case .lut(let p): return p.enabled
             case .shader(let p): return p.enabled
             case .gpuEffect(let p): return p.enabled
+            case .adaptiveJPEG(let p): return p.enabled
             }
         }
         set {
@@ -2662,6 +2748,9 @@ public enum CompositionLayer: Identifiable, Codable, Equatable, Sendable {
             case .gpuEffect(var p):
                 p.enabled = newValue
                 self = .gpuEffect(p)
+            case .adaptiveJPEG(var p):
+                p.enabled = newValue
+                self = .adaptiveJPEG(p)
             }
         }
     }
@@ -2682,6 +2771,7 @@ public enum CompositionLayer: Identifiable, Codable, Equatable, Sendable {
         // add-layer menu entry that created it (see `LayerCatalog`).
         case .shader(let p): return p.style.menuIcon
         case .gpuEffect(let p): return p.kind.menuIcon
+        case .adaptiveJPEG: return "photo.badge.arrow.down"
         }
     }
 
@@ -2690,6 +2780,8 @@ public enum CompositionLayer: Identifiable, Codable, Equatable, Sendable {
         case .lut(let p): return p.lutName.isEmpty ? "None" : p.lutName
         case .shader(let p): return p.style.label
         case .gpuEffect(let p): return p.kind.label
+        case .adaptiveJPEG(let p):
+            return p.mode == .targetSize ? "\(p.mode.label) · \(p.targetKB) KB" : p.mode.label
         default: return ""
         }
     }
@@ -2728,6 +2820,8 @@ public enum CompositionLayer: Identifiable, Codable, Equatable, Sendable {
             self = .shader(try container.decode(ShaderLayerParams.self, forKey: .params))
         case "gpuEffect":
             self = .gpuEffect(try container.decode(GPUEffectLayerParams.self, forKey: .params))
+        case "adaptiveJPEG":
+            self = .adaptiveJPEG(try container.decode(AdaptiveJPEGLayerParams.self, forKey: .params))
         default:
             throw DecodingError.dataCorruptedError(
                 forKey: .type, in: container,
@@ -2774,6 +2868,9 @@ public enum CompositionLayer: Identifiable, Codable, Equatable, Sendable {
             try container.encode(p, forKey: .params)
         case .gpuEffect(let p):
             try container.encode("gpuEffect", forKey: .type)
+            try container.encode(p, forKey: .params)
+        case .adaptiveJPEG(let p):
+            try container.encode("adaptiveJPEG", forKey: .type)
             try container.encode(p, forKey: .params)
         }
     }

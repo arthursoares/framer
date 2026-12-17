@@ -21,6 +21,17 @@ enum ExportSummary {
         }
     }
 
+    /// Like `formatText(_:)`, but an active Adaptive JPEG layer turns the
+    /// fixed "JPEG 90%" into its policy with the slider as a ceiling —
+    /// "JPEG Balanced, max 90%" / "JPEG ~1000 KB, max 90%".
+    static func formatText(config: ProcessingConfig) -> String {
+        guard let adaptive = config.adaptiveJPEG,
+              case .jpeg(let quality) = config.outputFormat else {
+            return formatText(config.outputFormat)
+        }
+        return "JPEG \(adaptive.summary), max \(quality)%"
+    }
+
     /// The name the first file will get (a `_2` is added only if it is taken).
     static func sampleFileName(config: ProcessingConfig, suffix: String, sourceName: String?) -> String {
         let stem = sourceName.map { ($0 as NSString).deletingPathExtension } ?? "photo"
@@ -29,7 +40,7 @@ enum ExportSummary {
     }
 
     static func settingsText(config: ProcessingConfig) -> String {
-        "\(formatText(config.outputFormat)) · \(config.noMetadata ? "EXIF removed" : "EXIF kept")"
+        "\(formatText(config: config)) · \(config.noMetadata ? "EXIF removed" : "EXIF kept")"
     }
 
     static func text(config: ProcessingConfig, suffix: String, sourceName: String?) -> String {
@@ -499,7 +510,7 @@ struct ExportBar: View {
 
     /// "PNG · _film_fade" — the format and file-name suffix of one version.
     private func versionDetail(config: ProcessingConfig, suffix: String) -> some View {
-        Text("\(ExportSummary.formatText(config.outputFormat)) · _\(suffix)")
+        Text("\(ExportSummary.formatText(config: config)) · _\(suffix)")
             .font(AppFont.mono(9))
             .foregroundStyle(Color.text3)
             .lineLimit(1)

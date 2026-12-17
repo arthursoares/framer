@@ -124,7 +124,8 @@ public actor FrameProcessor {
             format: config.outputFormat,
             sourceURL: input,
             borderStyle: config.borderStyle,
-            preserveMetadata: !config.noMetadata
+            preserveMetadata: !config.noMetadata,
+            adaptiveJPEG: config.adaptiveJPEG
         )
     }
 
@@ -165,6 +166,9 @@ public actor FrameProcessor {
             try Task.checkCancellation()
 
             switch layer {
+            case .adaptiveJPEG:
+                // Export policy, not a pixel operation. Keep the prior result intact.
+                continue
             case .gpuEffect(let params):
                 // Stateless dispatch — no Metal device required upfront. The
                 // bucket path is GPU-only (PR #12 + the CPU-path retirement,
@@ -221,6 +225,9 @@ public actor FrameProcessor {
 
         for layer in layers {
             switch layer {
+            case .adaptiveJPEG:
+                // Don't count the input dimensions before a subsequent resize.
+                continue
             case .aspectRatio(let p):
                 let cropped = p.croppedSize(for: CGSize(width: w, height: h))
                 w = cropped.width

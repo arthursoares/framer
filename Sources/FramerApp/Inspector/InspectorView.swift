@@ -23,6 +23,17 @@ enum InspectorOutputControlState {
     static func setJPEGQuality(_ quality: Double, on config: inout ProcessingConfig) {
         config.outputFormat = .jpeg(quality: Int(quality))
     }
+
+    /// With an active Adaptive JPEG layer the slider is a ceiling, not the
+    /// quality every file gets — say so in the label.
+    static func qualityLabel(for config: ProcessingConfig) -> String {
+        config.adaptiveJPEG == nil ? "Quality" : "Max Quality"
+    }
+
+    /// Empty (no tooltip) unless an Adaptive JPEG layer is active.
+    static func qualityHelp(for config: ProcessingConfig) -> String {
+        config.adaptiveJPEG == nil ? "" : AdaptiveJPEGCopy.ceiling
+    }
 }
 
 struct InspectorView: View {
@@ -143,10 +154,10 @@ struct InspectorView: View {
                 }
             } secondary: {
                 if jpegQuality != nil {
-                    SidebarControlRow("Quality") {
+                    SidebarControlRow(LocalizedStringKey(qualityLabel)) {
                         Slider(value: jpegQualityBinding, in: 60...100, step: 5)
                             .tint(Color.accentDim)
-                            .accessibilityLabel(Text("Quality"))
+                            .accessibilityLabel(Text(qualityLabel))
                     } trailingValue: {
                         SidebarTrailingUnitCluster(unit: "%") {
                             TextField("", value: jpegQualityBinding, format: .number)
@@ -162,9 +173,10 @@ struct InspectorView: View {
                                         .stroke(Color.borderDefault, lineWidth: 1)
                                 )
                                 .monospacedDigit()
-                                .accessibilityLabel(Text("Quality"))
+                                .accessibilityLabel(Text(qualityLabel))
                         }
                     }
+                    .help(InspectorOutputControlState.qualityHelp(for: appState.currentConfig))
                 }
             }
 
@@ -179,6 +191,10 @@ struct InspectorView: View {
 
     private var jpegQuality: Double? {
         InspectorOutputControlState.jpegQuality(for: appState.currentConfig.outputFormat)
+    }
+
+    private var qualityLabel: String {
+        InspectorOutputControlState.qualityLabel(for: appState.currentConfig)
     }
 
     private var jpegQualityBinding: Binding<Double> {
