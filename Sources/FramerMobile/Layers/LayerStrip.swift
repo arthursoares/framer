@@ -61,7 +61,7 @@ struct LayerStrip: View {
                             .buttonStyle(.plain)
                             .accessibilityElement(children: .ignore)
                             .accessibilityLabel(layer.label)
-                            .accessibilityValue(layer.accessibilitySummary)
+                            .accessibilityValue(layer.summary(in: appState.currentConfig))
                             .accessibilityHint("Opens controls for this layer")
                             .accessibilityAction(named: Text("Move \(layer.label) up")) {
                                 moveLayer(layer.id, direction: .up)
@@ -231,6 +231,10 @@ struct LayerStrip: View {
 
 struct LayerRow: View {
     let layer: CompositionLayer
+    /// Optional so the row renders without app state (tests, previews).
+    @Environment(AppState.self) private var appState: AppState?
+
+    private var summary: String { layer.summary(in: appState?.currentConfig) }
 
     var body: some View {
         HStack(spacing: 10) {
@@ -244,8 +248,8 @@ struct LayerRow: View {
                     .foregroundStyle(layer.isEnabled ? Color.text0 : Color.text2)
                     .fixedSize(horizontal: false, vertical: true)
 
-                if !layer.accessibilitySummary.isEmpty {
-                    Text(layer.accessibilitySummary)
+                if !summary.isEmpty {
+                    Text(summary)
                         .font(AppFont.badgeSummary)
                         .foregroundStyle(Color.text3)
                         .fixedSize(horizontal: false, vertical: true)
@@ -381,6 +385,18 @@ extension CompositionLayer {
         // The row title already names the effect; only non-default
         // blend/opacity is worth a second line (empty → line hidden).
         case .shader, .gpuEffect: return compositeSummary
+        case .adaptiveJPEG(let p): return p.summary
         }
+    }
+
+    /// `accessibilitySummary`, except an Adaptive JPEG layer the export won't
+    /// use (PNG output, or a later enabled Adaptive JPEG layer) reads "Unused"
+    /// instead of advertising its mode.
+    func summary(in config: ProcessingConfig?) -> String {
+        if case .adaptiveJPEG(let p) = self, let config,
+           AdaptiveJPEGLayerStatus.resolve(layerID: p.id, isEnabled: p.enabled, config: config).isUnused {
+            return "Unused"
+        }
+        return accessibilitySummary
     }
 }

@@ -44,15 +44,28 @@ struct OutputControls: View {
                 }
 
                 if let quality = jpegQuality {
-                    ControlRow(label: "Quality (\(Int(quality))%)") {
-                        Slider(
-                            value: qualityBinding,
-                            in: OutputOptions.qualityRange,
-                            step: OutputOptions.qualityStep
-                        )
-                        .tint(Color.accentDim)
-                        .accessibilityLabel("JPEG quality")
-                        .accessibilityValue("\(Int(quality)) percent")
+                    // An active Adaptive JPEG layer makes this a ceiling, not
+                    // the quality every file gets.
+                    let isCeiling = appState.currentConfig.adaptiveJPEG != nil
+                    ControlRow(label: "\(isCeiling ? "Max Quality" : "Quality") (\(Int(quality))%)") {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Slider(
+                                value: qualityBinding,
+                                in: OutputOptions.qualityRange,
+                                step: OutputOptions.qualityStep
+                            )
+                            .tint(Color.accentDim)
+                            .accessibilityLabel(isCeiling ? "Maximum JPEG quality" : "JPEG quality")
+                            .accessibilityValue("\(Int(quality)) percent")
+                            .accessibilityHint(isCeiling ? AdaptiveJPEGCopy.ceiling : "")
+
+                            if isCeiling {
+                                Text(AdaptiveJPEGCopy.ceiling)
+                                    .font(AppFont.body(12))
+                                    .foregroundStyle(Color.text2)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
                     }
                 }
 

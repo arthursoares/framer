@@ -46,14 +46,28 @@ final class LayerCatalogTests: XCTestCase {
     }
 
     func test_everyCoreLayerTypeIsOffered() {
-        for id in ["aspectRatio", "border", "padding", "canvas", "resize", "orientation", "caption", "dither", "lut"] {
+        for id in ["aspectRatio", "border", "padding", "canvas", "resize", "orientation", "caption", "dither", "lut", "adaptiveJPEG"] {
             XCTAssertEqual(ids.filter { $0 == id }.count, 1, id)
         }
     }
 
+    func test_adaptiveJPEGIsOfferedInTheExportGroup() throws {
+        let entry = try XCTUnwrap(LayerCatalog.entries.first { $0.id == "adaptiveJPEG" })
+        XCTAssertEqual(entry.title, "Adaptive JPEG")
+        XCTAssertEqual(entry.group, .export)
+        XCTAssertEqual(LayerCatalogGroup.export.title, "Export")
+        XCTAssertEqual(LayerCatalog.entries(in: .export).map(\.id), ["adaptiveJPEG"])
+        XCTAssertEqual(LayerCatalogGroup.allCases.last, .export, "Export is the last submenu")
+        guard case .adaptiveJPEG(let params) = entry.makeLayer() else {
+            return XCTFail("Expected an adaptive-JPEG layer")
+        }
+        XCTAssertEqual(params.mode, .balanced)
+        XCTAssertEqual(params.targetKB, 1000)
+    }
+
     func test_totalCount() {
-        // 9 core + 4 overlay + 12 shader + 11 GPU (12 user-facing minus hidden Pixel Sort).
-        XCTAssertEqual(LayerCatalog.entries.count, 9 + 4 + ShaderStyle.allCases.count + 11)
+        // 10 core + 4 overlay + 12 shader + 11 GPU (12 user-facing minus hidden Pixel Sort).
+        XCTAssertEqual(LayerCatalog.entries.count, 10 + 4 + ShaderStyle.allCases.count + 11)
     }
 
     func test_factoriesProduceTheMatchingLayerCase() {
@@ -63,7 +77,8 @@ final class LayerCatalogTests: XCTestCase {
             switch (entry.id, layer) {
             case ("aspectRatio", .aspectRatio), ("border", .border), ("padding", .padding),
                  ("canvas", .canvas), ("resize", .resize), ("orientation", .orientation),
-                 ("caption", .caption), ("dither", .dither), ("lut", .lut):
+                 ("caption", .caption), ("dither", .dither), ("lut", .lut),
+                 ("adaptiveJPEG", .adaptiveJPEG):
                 break
             case (let id, .overlay(let p)) where id.hasPrefix("overlay."):
                 XCTAssertEqual(id, "overlay.\(p.kind.rawValue)")

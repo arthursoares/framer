@@ -80,6 +80,9 @@ struct LayerPanelRow: View {
     }
 
     @Environment(\.sidebarMetrics) private var metrics
+    /// Optional: only the Adaptive JPEG badge reads it (to say "Unused"), and
+    /// rows hosted without app state (tests, snapshots) must still render.
+    @Environment(AppState.self) private var appState: AppState?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -346,6 +349,8 @@ struct LayerPanelRow: View {
             ShaderLayerControls(params: params) { layer = .shader($0) }
         case .gpuEffect(let params):
             GPUEffectLayerControls(params: params) { layer = .gpuEffect($0) }
+        case .adaptiveJPEG(let params):
+            AdaptiveJPEGLayerControls(params: params) { layer = .adaptiveJPEG($0) }
         }
     }
 
@@ -395,6 +400,14 @@ struct LayerPanelRow: View {
             // The row title already names the effect; the badge only carries
             // non-default blend/opacity (empty → no badge).
             return layer.compositeSummary
+        case .adaptiveJPEG(let params):
+            // Collapsed rows must not advertise a policy the export won't
+            // use (PNG output, or a later enabled Adaptive JPEG layer).
+            if let config = appState?.currentConfig,
+               AdaptiveJPEGLayerStatus.resolve(layerID: params.id, isEnabled: params.enabled, config: config).isUnused {
+                return "Unused"
+            }
+            return params.summary
         }
     }
 }

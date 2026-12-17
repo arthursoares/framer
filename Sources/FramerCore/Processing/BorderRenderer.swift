@@ -158,7 +158,8 @@ public enum BorderRenderer {
                     w = Int(rect.width); h = Int(rect.height)
                 }
 
-            case .overlay, .caption, .dither, .lut, .shader, .gpuEffect:
+            // Adaptive JPEG only changes encoding, never the pixel size.
+            case .overlay, .caption, .dither, .lut, .shader, .gpuEffect, .adaptiveJPEG:
                 break
             }
             trace.append(CGSize(width: w, height: h))
@@ -428,7 +429,7 @@ public enum BorderRenderer {
                     mode: params.blendMode, opacity: params.opacity
                 )
 
-            case .gpuEffect:
+            case .gpuEffect, .adaptiveJPEG:
                 break
             }
             i += 1
