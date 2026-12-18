@@ -10,6 +10,14 @@ The border format is inspired by an old box of photos from my grandfather, featu
 
 ## Features
 
+### New in v3.1.1
+
+- **Optimize JPEG in Output settings:** Adaptive JPEG moved out of **Add Layer → Export** into the Output settings on Mac and iPhone (next to Format, Quality, and Strip EXIF metadata for JPEG output), with **Off**, **Preserve**, **Balanced**, **Compact**, and **Target Size** (decimal KB) options.
+- **Preset and export bar support:** When enabled, the quality slider acts as **Max Quality** on export only (not in preview), saves and applies with presets, and displays the active setting in the export bar and preset summary.
+- **Automatic migration and YAML config:** Existing presets and YAML files using the Adaptive JPEG layer convert automatically on open, and CLI/YAML configs add a top-level `adaptive_jpeg:` key while continuing to accept `- type: adaptive_jpeg`.
+
+See the [v3.1.1 changelog](CHANGELOG.md#311---2026-12-18) for details and compatibility notes.
+
 ### New in v3.1.0
 - **Optimize JPEG (Adaptive JPEG) output setting:** Set `Optimize JPEG` under Output on macOS and iOS (next to Format, Quality and Strip EXIF metadata), in a saved preset, or in the CLI with an `adaptive_jpeg:` YAML key (`mode: preserve | balanced | compact | target_size`, `target_kb: 800`) to pick the smallest qualifying JPEG with `Preserve`, `Balanced`, `Compact`, or a decimal KB `Target Size` budget (for example, shrinking a 3000×1987 JPEG 100 sample from 5.04 MB to 1.48 MB with `Balanced`). It is `Off` by default, applies to JPEG exports only, and `Quality` becomes the upper limit. Presets and YAML files that used the earlier `Adaptive JPEG` layer (`type: adaptive_jpeg`) still load and are converted to this setting.
 - **Trustworthy macOS previews and metadata:** Previews and thumbnails now match export proportions, hidden GPU effects no longer render, `"Strip metadata"` stays on when applying presets, and the multi-preset export sheet shows `Metadata kept` or `Metadata removed` per version.
@@ -97,14 +105,14 @@ Dependencies:
 
 #### macOS app (Apple Silicon and Intel)
 
-Download `Framer-v3.1.0-macos-universal.zip` and
-`Framer-v3.1.0-macos-universal.zip.sha256` from the
+Download `Framer-v3.1.1-macos-universal.zip` and
+`Framer-v3.1.1-macos-universal.zip.sha256` from the
 [latest release](https://github.com/arthursoares/framer/releases/latest).
 Verify and extract the full app:
 
 ```bash
-shasum -a 256 -c Framer-v3.1.0-macos-universal.zip.sha256
-ditto -x -k Framer-v3.1.0-macos-universal.zip ./Framer-download
+shasum -a 256 -c Framer-v3.1.1-macos-universal.zip.sha256
+ditto -x -k Framer-v3.1.1-macos-universal.zip ./Framer-download
 ```
 
 Move the extracted `Framer.app` to Applications. The app requires macOS 14+
@@ -119,13 +127,13 @@ Privacy & Security → Open Anyway**, then confirm **Open**. See
 
 #### CLI (Apple Silicon)
 
-Download `framer-v3.1.0-macos-arm64.tar.gz` and `SHA256SUMS` from the
+Download `framer-v3.1.1-macos-arm64.tar.gz` and `SHA256SUMS` from the
 [latest release](https://github.com/arthursoares/framer/releases/latest).
 Verify and extract the unsigned CLI package:
 
 ```bash
 shasum -a 256 -c SHA256SUMS
-tar -xzf framer-v3.1.0-macos-arm64.tar.gz
+tar -xzf framer-v3.1.1-macos-arm64.tar.gz
 ./framer --version
 ```
 

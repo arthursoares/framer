@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.1.1] - 2026-12-18
+
+### Changed
+
+- **Optimize JPEG in Output settings (#85):** Moved Adaptive JPEG out of **Add Layer → Export** and into the Output settings as **Optimize JPEG** on Mac (inspector Output section) and iPhone (Output tab), next to Format, Quality, and Strip EXIF metadata whenever Format is JPEG. Choices are **Off** (default), **Preserve**, **Balanced**, **Compact**, and **Target Size** (decimal KB). While enabled, the quality slider reads **Max Quality** as the upper limit and optimization applies on export only, not in preview. The setting is saved and applied with presets like JPEG quality, and appears in the export bar and preset summary (for example, `JPEG 92% · Optimized (Balanced)` or `JPEG 92% · Target ~800 KB`). Exports with **Optimize JPEG** set to **Off** and the encoder itself are unchanged.
+- **CLI and YAML configuration (#85):** Added the top-level `adaptive_jpeg:` key with `mode: preserve | balanced | compact | target_size` and `target_kb:`. Existing `- type: adaptive_jpeg` layer entries continue to work and map to the top-level setting.
+
+### Compatibility
+
+- **Automatic preset and YAML migration:** Existing presets and YAML files that used the Adaptive JPEG layer are converted automatically on open—the last enabled layer becomes the **Optimize JPEG** setting and the layer is removed. A preset saved by v3.1.1 opened in v3.1.0 reads the setting as **Off**.
+- **Developer note:** Added `ProcessingConfig.jpegOptimization` and `JPEGCompressionChoice`; removed `AdaptiveJPEGLayerStatus` and the `LayerCatalogGroup.export` group. The `CompositionLayer.adaptiveJPEG` case remains only so older presets decode.
+
 ## [3.1.0] - 2026-12-17
 
 Framer 3.1.0 introduces the Adaptive JPEG export layer across macOS, iOS, JSON
