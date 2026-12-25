@@ -21,7 +21,9 @@ enum InspectorOutputControlState {
     }
 
     static func setJPEGQuality(_ quality: Double, on config: inout ProcessingConfig) {
-        config.outputFormat = .jpeg(quality: Int(quality))
+        config.outputFormat = .jpeg(
+            quality: TypedNumberLimits.int(quality, in: TypedNumberLimits.jpegQuality)
+        )
     }
 
     /// With Optimize JPEG on, the slider is a ceiling, not the quality every

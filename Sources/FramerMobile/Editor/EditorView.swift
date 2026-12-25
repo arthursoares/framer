@@ -128,6 +128,9 @@ struct EditorView: View {
     @Environment(\.undoManager) private var undoManager
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var undoCoalescer = ConfigUndoCoalescer()
+    /// Open layer editors (at most one), by layer id.
+    @State private var layerPath: [UUID] = []
+    @State private var editorHeight: CGFloat = 0
     @State private var viewModel = PreviewViewModel()
     @State private var presetCache = PresetPreviewCache()
     @State private var selectedPickerItems: [PhotosPickerItem] = []
@@ -182,7 +185,7 @@ struct EditorView: View {
     var body: some View {
         @Bindable var appState = appState
 
-        NavigationStack {
+        NavigationStack(path: $layerPath) {
             VStack(spacing: 0) {
                 // Preview area
                 PreviewArea(
@@ -196,8 +199,13 @@ struct EditorView: View {
                 }
 
                 // Bottom panel
-                BottomPanel(presetCache: presetCache)
+                BottomPanel(
+                    presetCache: presetCache,
+                    availableHeight: editorHeight,
+                    openLayer: { layerPath = [$0] }
+                )
             }
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { editorHeight = $0 }
             .background(Color.surface0)
             .navigationDestination(for: UUID.self) { layerID in
                 if let index = layersBinding.wrappedValue.firstIndex(where: { $0.id == layerID }) {
@@ -214,7 +222,7 @@ struct EditorView: View {
                                 layersBinding.wrappedValue[i] = $0
                             }
                         }
-                    ), onDelete: {
+                    ), viewModel: viewModel, onDelete: {
                         if let i = layersBinding.wrappedValue.firstIndex(where: { $0.id == layerID }) {
                             layersBinding.wrappedValue.remove(at: i)
                         }
@@ -366,6 +374,9 @@ struct EditorView: View {
             updatePreview()
             regeneratePresetPreviews()
         }
+        .onReceive(NotificationCenter.default.publisher(
+            for: UIApplication.didReceiveMemoryWarningNotification
+        )) { _ in viewModel.handleMemoryWarning() }
         .onDisappear {
             photoImporter.cancel()
             shareCoordinator.cancel()

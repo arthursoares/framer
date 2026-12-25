@@ -329,7 +329,7 @@ struct CanvasView: View {
 
     @ViewBuilder
     private var retainedPreviewProgress: some View {
-        if !showOriginal, viewModel.previewImage != nil, viewModel.isLoading {
+        if !showOriginal, viewModel.previewImage != nil, viewModel.isRenderSlow {
             VStack {
                 Spacer()
                 HStack(spacing: Spacing.sm) {

@@ -34,7 +34,7 @@ struct PaddingLayerControls: View {
             get: { Double(params.thickness) },
             set: {
                 var p = params
-                p.thickness = Int($0)
+                p.thickness = TypedNumberLimits.int($0, in: TypedNumberLimits.thickness)
                 onChange(p)
             }
         )

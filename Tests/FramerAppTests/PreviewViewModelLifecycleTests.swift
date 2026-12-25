@@ -39,6 +39,37 @@ final class PreviewViewModelLifecycleTests: XCTestCase {
         await differentPhotoTask.value
     }
 
+    func test_editsDuringARenderPublishItThenRenderOnlyTheNewestConfig() async throws {
+        let renderer = ControlledMacPreviewRenderer()
+        let viewModel = PreviewViewModel(
+            renderer: { url, config, rotation in
+                try await renderer.render(url: url, config: config, rotation: rotation)
+            },
+            exifLoader: { _ in nil }
+        )
+        let item = PhotoItem(url: URL(fileURLWithPath: "/tmp/live.jpg"))
+        func config(_ thickness: Int) -> ProcessingConfig {
+            ProcessingConfig(layers: [.padding(PaddingLayerParams(thickness: thickness))])
+        }
+
+        let task = try XCTUnwrap(viewModel.updatePreview(for: item, config: config(1)))
+        await renderer.waitUntilStarted(requestCount: 1)
+        // A slider drag while the first render is still running.
+        for thickness in 2...9 { viewModel.updatePreview(for: item, config: config(thickness)) }
+
+        await renderer.finish(request: 0, result: .success(Self.image(width: 4, height: 3)))
+        await renderer.waitUntilStarted(requestCount: 2)
+        XCTAssertEqual(viewModel.previewImage?.cgImage(forProposedRect: nil, context: nil, hints: nil)?.width, 4, "published mid-drag, not discarded")
+        XCTAssertTrue(viewModel.isLoading)
+
+        await renderer.finish(request: 1, result: .success(Self.image(width: 6, height: 3)))
+        await task.value
+        XCTAssertEqual(viewModel.previewImage?.cgImage(forProposedRect: nil, context: nil, hints: nil)?.width, 6)
+        XCTAssertFalse(viewModel.isLoading)
+        let rendered = await renderer.thicknesses
+        XCTAssertEqual(rendered, [1, 9], "intermediate values are skipped")
+    }
+
     func test_renderFailureCanBeRetriedWithoutShowingStaleError() async throws {
         let renderer = ControlledMacPreviewRenderer()
         let viewModel = PreviewViewModel(
@@ -243,10 +274,11 @@ private enum MacPreviewTestError: Error {
 private actor ControlledMacPreviewRenderer {
     private var continuations: [Int: CheckedContinuation<CGImage, Error>] = [:]
     private var startedCount = 0
+    private(set) var thicknesses: [Int] = []
     private var startWaiters: [(count: Int, continuation: CheckedContinuation<Void, Never>)] = []
 
     func render(url: URL, config: ProcessingConfig, rotation: Int) async throws -> CGImage {
-        _ = config
+        if case .padding(let params)? = config.layers?.first { thicknesses.append(params.thickness) }
         _ = rotation
         return try await withCheckedThrowingContinuation { continuation in
             continuations[startedCount] = continuation

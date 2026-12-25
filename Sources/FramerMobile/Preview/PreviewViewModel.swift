@@ -13,6 +13,9 @@ final class PreviewViewModel {
     var previewImage: UIImage?
     var originalImage: UIImage?
     var isLoading = false
+    /// True once a single render has taken long enough to be worth a progress
+    /// indicator. Quick live updates never set it, so the indicator can't flash.
+    var isRenderSlow = false
     var error: String?
     var isOriginalLoading = false
     var originalError: String?
@@ -20,7 +23,10 @@ final class PreviewViewModel {
     var exportSize: CGSize?
 
     private var renderTask: Task<Void, Never>?
+    /// Newest config not yet rendered; the running loop takes it next.
+    private var pendingConfig: ProcessingConfig?
     private var originalLoadTask: Task<Void, Never>?
+    private let processor: FrameProcessor
     private let renderer: Renderer
     private let originalLoader: OriginalLoader
     private let exportSizer: ExportSizer
@@ -39,7 +45,8 @@ final class PreviewViewModel {
         self.exportSizer = exportSizer ?? { url, config, rotation in
             Self.exportSize(for: url, config: config, rotation: rotation)
         }
-        let processor = FrameProcessor()
+        let processor = FrameProcessor(cachesPreviewSource: true)
+        self.processor = processor
         let originalProcessor = FrameProcessor()
         if let renderer {
             self.renderer = renderer
@@ -64,12 +71,12 @@ final class PreviewViewModel {
         config: ProcessingConfig,
         includeOriginal: Bool = false
     ) -> Task<Void, Never>? {
-        renderTask?.cancel()
-        renderGeneration &+= 1
-        let generation = renderGeneration
-
         guard let item else {
+            renderTask?.cancel()
+            renderGeneration &+= 1
             renderTask = nil
+            pendingConfig = nil
+            isRenderSlow = false
             previewPhotoID = nil
             previewRotation = nil
             previewImage = nil
@@ -95,34 +102,60 @@ final class PreviewViewModel {
             loadOriginalIfNeeded(for: item)
         }
 
-        let task = Task {
-            try? await Task.sleep(for: .milliseconds(150))
-            guard !Task.isCancelled, generation == renderGeneration else { return }
+        // Live edits: never cancel a render of the same photo. The running loop
+        // publishes it, then picks up only the newest config, so a slider drag
+        // updates continuously instead of waiting for the drag to pause.
+        pendingConfig = config
+        if !selectionChanged, let renderTask { return renderTask }
 
+        renderTask?.cancel()
+        renderGeneration &+= 1
+        let generation = renderGeneration
+
+        let task = Task {
             defer {
                 if generation == renderGeneration {
                     isLoading = false
+                    isRenderSlow = false
                     renderTask = nil
                 }
             }
-
-            do {
-                let itemURL = item.url
-                let itemRotation = item.rotation
-                let cgPreview = try await renderer(itemURL, config, itemRotation)
-                let preview = UIImage(cgImage: cgPreview)
-                guard !Task.isCancelled, generation == renderGeneration else { return }
-                previewImage = preview
-                exportSize = exportSizer(itemURL, config, itemRotation)
-            } catch is CancellationError {
-                return
-            } catch {
-                guard !Task.isCancelled, generation == renderGeneration else { return }
-                self.error = error.localizedDescription
+            // No suspension between the final check and `defer`, so a config
+            // queued at the last moment is never lost.
+            while !Task.isCancelled, generation == renderGeneration, let config = pendingConfig {
+                pendingConfig = nil
+                await render(item, config: config, generation: generation)
             }
         }
         renderTask = task
         return task
+    }
+
+    private func render(_ item: PhotoItem, config: ProcessingConfig, generation: UInt64) async {
+        let slowNotice = Task {
+            try? await Task.sleep(for: .milliseconds(400))
+            guard !Task.isCancelled, generation == renderGeneration else { return }
+            isRenderSlow = true
+        }
+        defer { slowNotice.cancel() }
+
+        do {
+            let cgPreview = try await renderer(item.url, config, item.rotation)
+            guard !Task.isCancelled, generation == renderGeneration else { return }
+            previewImage = UIImage(cgImage: cgPreview)
+            exportSize = exportSizer(item.url, config, item.rotation)
+        } catch is CancellationError {
+            return
+        } catch {
+            // A newer config is about to render; let that one decide.
+            guard !Task.isCancelled, generation == renderGeneration, pendingConfig == nil else { return }
+            self.error = error.localizedDescription
+        }
+    }
+
+    /// Frees the decoded photo kept for live edits. The next edit decodes it again.
+    func handleMemoryWarning() {
+        Task { await processor.releasePreviewSource() }
     }
 
     @discardableResult

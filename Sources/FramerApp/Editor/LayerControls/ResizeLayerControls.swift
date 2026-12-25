@@ -35,7 +35,7 @@ struct ResizeLayerControls: View {
             get: { params.maxWidth },
             set: {
                 var p = params
-                p.maxWidth = $0
+                p.maxWidth = TypedNumberLimits.int($0, in: TypedNumberLimits.dimension)
                 onChange(p)
             }
         )
@@ -46,7 +46,7 @@ struct ResizeLayerControls: View {
             get: { params.maxHeight },
             set: {
                 var p = params
-                p.maxHeight = $0
+                p.maxHeight = TypedNumberLimits.int($0, in: TypedNumberLimits.dimension)
                 onChange(p)
             }
         )

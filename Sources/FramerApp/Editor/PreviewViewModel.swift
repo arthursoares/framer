@@ -12,6 +12,9 @@ final class PreviewViewModel {
     var previewImage: NSImage?
     var originalImage: NSImage?
     var isLoading = false
+    /// True once a single render has taken long enough to be worth a progress
+    /// indicator. Quick live updates never set it, so the indicator can't flash.
+    var isRenderSlow = false
     var error: String?
     var isOriginalLoading = false
     var originalError: String?
@@ -20,6 +23,8 @@ final class PreviewViewModel {
     var outputSize: CGSize?
 
     private var renderTask: Task<Void, Never>?
+    /// Newest config not yet rendered; the running loop takes it next.
+    private var pendingConfig: ProcessingConfig?
     private var originalLoadTask: Task<Void, Never>?
     private let renderer: Renderer
     private let exifLoader: ExifLoader
@@ -36,7 +41,7 @@ final class PreviewViewModel {
         exifLoader: ExifLoader? = nil,
         originalLoader: OriginalLoader? = nil
     ) {
-        let processor = FrameProcessor()
+        let processor = FrameProcessor(cachesPreviewSource: true)
         let originalProcessor = FrameProcessor()
         self.renderer = renderer ?? { url, config, rotation in
             try await processor.previewCGImage(for: url, config: config, rotation: rotation)
@@ -60,12 +65,12 @@ final class PreviewViewModel {
         config: ProcessingConfig,
         includeOriginal: Bool = false
     ) -> Task<Void, Never>? {
-        renderTask?.cancel()
-        renderGeneration &+= 1
-        let generation = renderGeneration
-
         guard let item else {
+            renderTask?.cancel()
+            renderGeneration &+= 1
             renderTask = nil
+            pendingConfig = nil
+            isRenderSlow = false
             previewPhotoID = nil
             previewRotation = nil
             previewImage = nil
@@ -93,51 +98,69 @@ final class PreviewViewModel {
             loadOriginalIfNeeded(for: item)
         }
 
+        // Live edits: never cancel a render of the same photo. The running loop
+        // publishes it, then picks up only the newest config, so a slider drag
+        // updates continuously instead of waiting for the drag to pause.
+        pendingConfig = config
+        if !selectionChanged, let renderTask { return renderTask }
+
+        renderTask?.cancel()
+        renderGeneration &+= 1
+        let generation = renderGeneration
+
         // `.utility` priority keeps this off the User-initiated QoS band. The
         // render hops onto the `FrameProcessor` actor, which escalates to the
         // caller's QoS; at User-initiated it would block on CoreGraphics'
         // Default-QoS internal render threads (priority inversion flagged at
         // BorderRenderer's `ctx.draw`). Utility sits at/below those workers, so
-        // no high-priority thread waits on a lower one. The 150ms debounce
-        // already makes this non-instant, so the QoS drop is imperceptible.
+        // no high-priority thread waits on a lower one.
         let task = Task(priority: .utility) {
-            // Debounce: wait 150ms before rendering
-            try? await Task.sleep(for: .milliseconds(150))
-            guard !Task.isCancelled, generation == renderGeneration else { return }
-
             defer {
                 if generation == renderGeneration {
                     isLoading = false
+                    isRenderSlow = false
                     renderTask = nil
                 }
             }
-
-            do {
-                let itemURL = item.url
-                let itemRotation = item.rotation
-
-                let exif = await exifLoader(itemURL)
-                guard !Task.isCancelled, generation == renderGeneration else { return }
-                exifData = exif
-
-                let cgPreview = try await renderer(itemURL, config, itemRotation)
-                guard !Task.isCancelled, generation == renderGeneration else { return }
-                let scale = NSScreen.main?.backingScaleFactor ?? 2.0
-                let preview = NSImage(cgImage: cgPreview, size: NSSize(
-                    width: CGFloat(cgPreview.width) / scale,
-                    height: CGFloat(cgPreview.height) / scale
-                ))
-                previewImage = preview
-                outputSize = CGSize(width: cgPreview.width, height: cgPreview.height)
-            } catch is CancellationError {
-                return
-            } catch {
-                guard !Task.isCancelled, generation == renderGeneration else { return }
-                self.error = error.localizedDescription
+            // No suspension between the final check and `defer`, so a config
+            // queued at the last moment is never lost.
+            while !Task.isCancelled, generation == renderGeneration, let config = pendingConfig {
+                pendingConfig = nil
+                await render(item, config: config, generation: generation)
             }
         }
         renderTask = task
         return task
+    }
+
+    private func render(_ item: PhotoItem, config: ProcessingConfig, generation: UInt64) async {
+        let slowNotice = Task {
+            try? await Task.sleep(for: .milliseconds(400))
+            guard !Task.isCancelled, generation == renderGeneration else { return }
+            isRenderSlow = true
+        }
+        defer { slowNotice.cancel() }
+
+        do {
+            let exif = await exifLoader(item.url)
+            guard !Task.isCancelled, generation == renderGeneration else { return }
+            exifData = exif
+
+            let cgPreview = try await renderer(item.url, config, item.rotation)
+            guard !Task.isCancelled, generation == renderGeneration else { return }
+            let scale = NSScreen.main?.backingScaleFactor ?? 2.0
+            previewImage = NSImage(cgImage: cgPreview, size: NSSize(
+                width: CGFloat(cgPreview.width) / scale,
+                height: CGFloat(cgPreview.height) / scale
+            ))
+            outputSize = CGSize(width: cgPreview.width, height: cgPreview.height)
+        } catch is CancellationError {
+            return
+        } catch {
+            // A newer config is about to render; let that one decide.
+            guard !Task.isCancelled, generation == renderGeneration, pendingConfig == nil else { return }
+            self.error = error.localizedDescription
+        }
     }
 
     @discardableResult
