@@ -12,6 +12,36 @@ enum StyledSliderValueResolver {
     }
 }
 
+/// Limits for numbers typed into free-form fields. A plain `Int(_: Double)` traps
+/// on values an `Int` can't hold, so a long run of digits crashed the app.
+///
+/// Typed limits are deliberately wider than the slider ranges next to them:
+/// large photos need frames thicker than a slider can usefully offer.
+enum TypedNumberLimits {
+    /// Canvas and resize sides, in pixels.
+    static let dimension = 1...30_000
+    /// Border and padding thickness, in pixels.
+    static let thickness = 0...12_000
+    /// Border thickness as a share of the photo's shorter side.
+    static let thicknessPercent = 0.0...100.0
+    static let jpegQuality = 1...100
+    static let aspectRatioTerm = 1...10_000
+
+    /// Whole part of `value`, held within `range`. Never traps.
+    static func int(_ value: Double, in range: ClosedRange<Int>) -> Int {
+        guard !value.isNaN else { return range.lowerBound }
+        return Int(value.clamped(to: Double(range.lowerBound)...Double(range.upperBound)))
+    }
+
+    static func int(_ value: Int, in range: ClosedRange<Int>) -> Int {
+        min(max(value, range.lowerBound), range.upperBound)
+    }
+
+    static func double(_ value: Double, in range: ClosedRange<Double>) -> Double {
+        value.isNaN ? range.lowerBound : value.clamped(to: range)
+    }
+}
+
 /// Slider + inline numeric field. Unit rendering is intentionally NOT handled
 /// here — callers that need a unit suffix compose either
 /// `StyledUnitSlider` (convenience wrapper) or `SidebarTrailingUnitCluster`

@@ -44,7 +44,7 @@ struct AspectRatioLayerControls: View {
                                 get: { params.ratioWidth },
                                 set: {
                                     var updated = params
-                                    updated.ratioWidth = max(1, $0)
+                                    updated.ratioWidth = TypedNumberLimits.int($0, in: TypedNumberLimits.aspectRatioTerm)
                                     updated.isCustomRatio = true
                                     onChange(updated)
                                 }
@@ -62,7 +62,7 @@ struct AspectRatioLayerControls: View {
                                 get: { params.ratioHeight },
                                 set: {
                                     var updated = params
-                                    updated.ratioHeight = max(1, $0)
+                                    updated.ratioHeight = TypedNumberLimits.int($0, in: TypedNumberLimits.aspectRatioTerm)
                                     updated.isCustomRatio = true
                                     onChange(updated)
                                 }

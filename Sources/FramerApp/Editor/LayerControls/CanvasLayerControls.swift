@@ -194,7 +194,7 @@ struct CanvasLayerControls: View {
             get: { params.width },
             set: {
                 var p = params
-                p.width = $0
+                p.width = TypedNumberLimits.int($0, in: TypedNumberLimits.dimension)
                 onChange(p)
                 presetIndex = 99
             }
@@ -206,7 +206,7 @@ struct CanvasLayerControls: View {
             get: { params.height },
             set: {
                 var p = params
-                p.height = $0
+                p.height = TypedNumberLimits.int($0, in: TypedNumberLimits.dimension)
                 onChange(p)
                 presetIndex = 99
             }
@@ -220,8 +220,8 @@ struct CanvasLayerControls: View {
         let hMM = heightPhysical * physicalUnit.toMM
         let safeDPI = max(dpi, 1)
         var p = params
-        p.width = Int((wMM / 25.4) * Double(safeDPI))
-        p.height = Int((hMM / 25.4) * Double(safeDPI))
+        p.width = TypedNumberLimits.int((wMM / 25.4) * Double(safeDPI), in: TypedNumberLimits.dimension)
+        p.height = TypedNumberLimits.int((hMM / 25.4) * Double(safeDPI), in: TypedNumberLimits.dimension)
         onChange(p)
         presetIndex = 99
     }

@@ -73,8 +73,8 @@ struct BorderLayerControls: View {
             set: { val in
                 var p = params
                 switch thicknessMode {
-                case .pixels: p.thickness = .pixels(Int(val))
-                case .percent: p.thickness = .percent(val)
+                case .pixels: p.thickness = .pixels(TypedNumberLimits.int(val, in: TypedNumberLimits.thickness))
+                case .percent: p.thickness = .percent(TypedNumberLimits.double(val, in: TypedNumberLimits.thicknessPercent))
                 }
                 onChange(p)
             }
