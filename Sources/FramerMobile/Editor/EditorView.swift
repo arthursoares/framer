@@ -214,7 +214,7 @@ struct EditorView: View {
                                 layersBinding.wrappedValue[i] = $0
                             }
                         }
-                    ), onDelete: {
+                    ), viewModel: viewModel, onDelete: {
                         if let i = layersBinding.wrappedValue.firstIndex(where: { $0.id == layerID }) {
                             layersBinding.wrappedValue.remove(at: i)
                         }
@@ -366,6 +366,9 @@ struct EditorView: View {
             updatePreview()
             regeneratePresetPreviews()
         }
+        .onReceive(NotificationCenter.default.publisher(
+            for: UIApplication.didReceiveMemoryWarningNotification
+        )) { _ in viewModel.handleMemoryWarning() }
         .onDisappear {
             photoImporter.cancel()
             shareCoordinator.cancel()

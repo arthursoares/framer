@@ -7,7 +7,22 @@ import ImageIO
 public actor FrameProcessor {
     public static let presetThumbnailMaxDimension = 320
 
-    public init() {}
+    /// - Parameter cachesPreviewSource: Keeps the last previewed photo decoded
+    ///   in memory, so live edits to one photo don't decode the file for every
+    ///   render. That is a full-resolution bitmap: turn it on only for the
+    ///   processor behind the interactive preview.
+    public init(cachesPreviewSource: Bool = false) {
+        self.cachesPreviewSource = cachesPreviewSource
+    }
+
+    private struct PreviewSourceKey: Equatable {
+        let url: URL
+        let rotation: Int
+        let modified: Date?
+    }
+
+    private let cachesPreviewSource: Bool
+    private var previewSource: (key: PreviewSourceKey, image: CGImage)?
     private var exifCache: [URL: ExifData] = [:]
     private let maxExifCacheEntries = 256
 
@@ -19,8 +34,7 @@ public actor FrameProcessor {
         rotation: Int = 0,
         maxDimension: Int? = nil
     ) throws -> sending CGImage {
-        let fullImage = try loadImage(from: url)
-        let rotated = applyRotation(fullImage, degrees: rotation)
+        let rotated = try previewSourceImage(for: url, rotation: rotation)
         try Task.checkCancellation()
         let computedMax = previewMaxDimension(for: config, imageWidth: rotated.width, imageHeight: rotated.height)
         let previewMax: Int
@@ -204,6 +218,32 @@ public actor FrameProcessor {
     /// rotation is applied afterwards by the callers.
     private func loadImage(from url: URL) throws -> CGImage {
         try OrientedImageLoader.loadUpright(from: url)
+    }
+
+    /// The upright, user-rotated photo a preview starts from, served from the
+    /// one-entry cache when enabled. The key includes the file's modification
+    /// date so a photo re-saved by another app is decoded again.
+    private func previewSourceImage(for url: URL, rotation: Int) throws -> CGImage {
+        guard cachesPreviewSource else {
+            return applyRotation(try loadImage(from: url), degrees: rotation)
+        }
+        let attributes = try? FileManager.default.attributesOfItem(atPath: url.path)
+        let key = PreviewSourceKey(
+            url: url,
+            rotation: rotation,
+            modified: attributes?[.modificationDate] as? Date
+        )
+        if let previewSource, previewSource.key == key { return previewSource.image }
+        // Drop the old photo first so two full-size bitmaps never overlap.
+        previewSource = nil
+        let image = applyRotation(try loadImage(from: url), degrees: rotation)
+        previewSource = (key, image)
+        return image
+    }
+
+    /// Frees the decoded photo kept by `cachesPreviewSource`.
+    public func releasePreviewSource() {
+        previewSource = nil
     }
 
     private func applyConfiguredLayers(

@@ -243,7 +243,7 @@ struct PreviewArea: View {
 
     @ViewBuilder
     private var retainedPreviewProgress: some View {
-        if !showingOriginal, viewModel.previewImage != nil, viewModel.isLoading {
+        if !showingOriginal, viewModel.previewImage != nil, viewModel.isRenderSlow {
             VStack {
                 HStack(spacing: Spacing.sm) {
                     ProgressView()

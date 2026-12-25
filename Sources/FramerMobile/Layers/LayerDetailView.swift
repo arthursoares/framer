@@ -4,37 +4,37 @@ import FramerCore
 struct LayerDetailView: View {
     @Environment(AppState.self) var appState
     @Binding var layer: CompositionLayer
+    let viewModel: PreviewViewModel
     let onDelete: () -> Void
     @Environment(\.dismiss) private var dismiss
-    @State private var miniPreview: UIImage?
-    @State private var previewTask: Task<Void, Never>?
 
     var body: some View {
+        GeometryReader { proxy in
+            VStack(spacing: 0) {
+                livePreview(height: Self.previewHeight(available: proxy.size.height))
+                controls
+            }
+        }
+        .background(Color.surface0)
+        .navigationTitle(layer.label)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(Color.surface1, for: .navigationBar)
+        .toolbarBackground(.visible, for: .navigationBar)
+        .toolbar {
+            // The number pad has no Return key; this also serves the text fields.
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button("Done") { KeyboardDismissal.dismiss() }
+            }
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .foregroundStyle(Color.text1)
+        .tint(Color.accent)
+    }
+
+    private var controls: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                // Mini live preview
-                ZStack {
-                    Color.surface1
-                    if let miniPreview {
-                        Image(uiImage: miniPreview)
-                            .resizable()
-                            .aspectRatio(contentMode: .fit)
-                            .padding(12)
-                            .shadow(color: .black.opacity(0.3), radius: 6, y: 2)
-                    } else if appState.selectedPhoto != nil {
-                        ProgressView()
-                            .tint(Color.text3)
-                    }
-                }
-                .frame(maxWidth: .infinity)
-                .frame(height: 180)
-                .clipShape(RoundedRectangle(cornerRadius: CornerRadius.lg))
-                .overlay(
-                    RoundedRectangle(cornerRadius: CornerRadius.lg)
-                        .stroke(Color.borderDefault, lineWidth: 1)
-                )
-                .padding(.horizontal, 16)
-
                 // Layer header
                 HStack(spacing: 12) {
                     Image(systemName: layer.iconName)
@@ -111,50 +111,46 @@ struct LayerDetailView: View {
                 .accessibilityLabel("Delete \(layer.label) layer")
                 .accessibilityHint("Removes this layer. You can undo this action.")
             }
-            .padding(.vertical, 16)
+            .padding(.top, 4)
+            .padding(.bottom, 16)
         }
-        .background(Color.surface0)
-        .navigationTitle(layer.label)
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbarBackground(Color.surface1, for: .navigationBar)
-        .toolbarBackground(.visible, for: .navigationBar)
-        .toolbar {
-            // The number pad has no Return key; this also serves the text fields.
-            ToolbarItemGroup(placement: .keyboard) {
-                Spacer()
-                Button("Done") { KeyboardDismissal.dismiss() }
-            }
-        }
-        .scrollDismissesKeyboard(.interactively)
-        .foregroundStyle(Color.text1)
-        .tint(Color.accent)
-        .onChange(of: layer) { _, _ in updateMiniPreview() }
-        .onAppear { updateMiniPreview() }
     }
 
-    private func updateMiniPreview() {
-        previewTask?.cancel()
-        previewTask = Task {
-            try? await Task.sleep(for: .milliseconds(150))
-            guard !Task.isCancelled, let photo = appState.selectedPhoto else { return }
-            let processor = FrameProcessor()
-            let url = photo.url
-            let config = appState.currentConfig
-            let rotation = photo.rotation
-            let compactPreviewMaxDimension = 320
-            do {
-                let cgImage = try await Task.detached {
-                    try await processor.previewCGImage(
-                        for: url,
-                        config: config,
-                        rotation: rotation,
-                        maxDimension: compactPreviewMaxDimension
-                    )
-                }.value
-                guard !Task.isCancelled else { return }
-                miniPreview = UIImage(cgImage: cgImage)
-            } catch { }
+    /// Stays put above the scrolling controls, so every slider can be judged by
+    /// its effect. Shares the editor's preview: one render per edit, not two.
+    private func livePreview(height: CGFloat) -> some View {
+        ZStack {
+            Color.surface1
+            if let image = viewModel.previewImage {
+                Image(uiImage: image)
+                    .resizable()
+                    .aspectRatio(contentMode: .fit)
+                    .padding(12)
+                    .shadow(color: .black.opacity(0.3), radius: 6, y: 2)
+                    .accessibilityLabel("Photo preview")
+            } else if viewModel.error != nil {
+                Text("Preview unavailable")
+                    .font(AppFont.body(13))
+                    .foregroundStyle(Color.text2)
+            } else if appState.selectedPhoto != nil {
+                ProgressView()
+                    .tint(Color.text3)
+            }
         }
+        .frame(maxWidth: .infinity)
+        .frame(height: height)
+        .clipShape(RoundedRectangle(cornerRadius: CornerRadius.lg))
+        .overlay(
+            RoundedRectangle(cornerRadius: CornerRadius.lg)
+                .stroke(Color.borderDefault, lineWidth: 1)
+        )
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+    }
+
+    /// About a third of the space, less when the keyboard takes its share.
+    static func previewHeight(available: CGFloat) -> CGFloat {
+        min(260, max(96, available * 0.32))
     }
 
     @ViewBuilder

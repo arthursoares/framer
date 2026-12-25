@@ -25,6 +25,37 @@ final class FrameProcessorTests: XCTestCase {
         XCTAssertGreaterThan(maxDim, 500)
     }
 
+    func test_previewSourceCacheRendersTheSamePixelsAndNoticesAReplacedFile() async throws {
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("preview-cache-\(UUID().uuidString).jpg")
+        defer { try? FileManager.default.removeItem(at: url) }
+        try FileManager.default.copyItem(at: sampleURL, to: url)
+        let config = ProcessingConfig(layers: [.padding(PaddingLayerParams(thickness: 40))])
+        let cached = FrameProcessor(cachesPreviewSource: true)
+        let plain = FrameProcessor()
+
+        for rotation in [0, 0, 90, 0] {
+            let actual = try await cached.previewCGImage(for: url, config: config, rotation: rotation)
+            let expected = try await plain.previewCGImage(for: url, config: config, rotation: rotation)
+            XCTAssertEqual(actual.width, expected.width)
+            XCTAssertEqual(actual.height, expected.height)
+            XCTAssertEqual(actual.dataProvider?.data as Data?, expected.dataProvider?.data as Data?)
+        }
+
+        // Another app saves a different picture over the same path.
+        let smaller = try await plain.previewCGImage(for: sampleURL, config: ProcessingConfig(layers: []), maxDimension: 64)
+        try FileManager.default.removeItem(at: url)
+        let destination = try XCTUnwrap(CGImageDestinationCreateWithURL(url as CFURL, "public.jpeg" as CFString, 1, nil))
+        CGImageDestinationAddImage(destination, smaller, nil)
+        XCTAssertTrue(CGImageDestinationFinalize(destination))
+        try FileManager.default.setAttributes(
+            [.modificationDate: Date().addingTimeInterval(60)], ofItemAtPath: url.path
+        )
+
+        let replaced = try await cached.previewCGImage(for: url, config: ProcessingConfig(layers: []))
+        XCTAssertEqual(replaced.width, smaller.width)
+    }
+
     func test_processToFile_createsOutputFile() async throws {
         let processor = FrameProcessor()
         let outputURL = FileManager.default.temporaryDirectory

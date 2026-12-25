@@ -97,6 +97,12 @@ final class MobileControlsUXTests: XCTestCase {
         XCTAssertEqual(layers.map(\.id), [ids[0], ids[1], ids[2]], "moved above the target")
     }
 
+    func test_layerEditorPreviewShrinksWhenTheKeyboardTakesSpace() {
+        XCTAssertGreaterThan(LayerDetailView.previewHeight(available: 730), 200)
+        XCTAssertLessThan(LayerDetailView.previewHeight(available: 380), 130)
+        XCTAssertGreaterThanOrEqual(LayerDetailView.previewHeight(available: 100), 96)
+    }
+
     // MARK: - Dimension input
 
     func test_dimensionInputAcceptsOnlyPositiveValuesWithinTheLimit() {
