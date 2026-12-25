@@ -41,7 +41,7 @@ final class MobileControlsUXTests: XCTestCase {
             .orientation(OrientationLayerParams(id: thirdID))
         ]
 
-        XCTAssertTrue(LayerListMutation.move(firstID, to: thirdID, in: &layers))
+        XCTAssertTrue(LayerListMutation.move(firstID, direction: .bottom, in: &layers))
         XCTAssertEqual(layers.map(\.id), [secondID, thirdID, firstID])
 
         XCTAssertTrue(LayerListMutation.move(thirdID, direction: .up, in: &layers))
@@ -74,27 +74,25 @@ final class MobileControlsUXTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(size.height, 44)
     }
 
-    // MARK: - Layer drop indicator
+    // MARK: - Layer list
 
-    func test_dropIndicatorSitsWhereTheDraggedLayerLands() throws {
-        let ids = (0..<3).map { _ in UUID() }
-        var layers: [CompositionLayer] = [
-            .border(BorderLayerParams(id: ids[0])),
-            .padding(PaddingLayerParams(id: ids[1])),
-            .orientation(OrientationLayerParams(id: ids[2]))
-        ]
+    func test_moveToEdgesKeepsTheOtherLayersInOrder() {
+        let ids = (0..<4).map { _ in UUID() }
+        var layers = ids.map { CompositionLayer.border(BorderLayerParams(id: $0)) }
 
-        // Dragging down lands below the hovered row; dragging up lands above it.
-        XCTAssertEqual(LayerListMutation.dropPlacement(dragged: ids[0], target: ids[2], in: layers), .after)
-        XCTAssertEqual(LayerListMutation.dropPlacement(dragged: ids[2], target: ids[0], in: layers), .before)
-        XCTAssertNil(LayerListMutation.dropPlacement(dragged: ids[1], target: ids[1], in: layers))
-        XCTAssertNil(LayerListMutation.dropPlacement(dragged: UUID(), target: ids[1], in: layers))
+        XCTAssertTrue(LayerListMutation.move(ids[2], direction: .top, in: &layers))
+        XCTAssertEqual(layers.map(\.id), [ids[2], ids[0], ids[1], ids[3]])
+        XCTAssertTrue(LayerListMutation.move(ids[0], direction: .bottom, in: &layers))
+        XCTAssertEqual(layers.map(\.id), [ids[2], ids[1], ids[3], ids[0]])
+        XCTAssertFalse(LayerListMutation.move(ids[2], direction: .top, in: &layers))
+        XCTAssertFalse(LayerListMutation.move(ids[0], direction: .bottom, in: &layers))
+    }
 
-        // And the placement agrees with what the move actually does.
-        XCTAssertTrue(LayerListMutation.move(ids[0], to: ids[2], in: &layers))
-        XCTAssertEqual(layers.map(\.id), [ids[1], ids[2], ids[0]], "moved below the target")
-        XCTAssertTrue(LayerListMutation.move(ids[0], to: ids[1], in: &layers))
-        XCTAssertEqual(layers.map(\.id), [ids[0], ids[1], ids[2]], "moved above the target")
+    func test_layerListFitsItsRowsUntilItReachesItsShareOfTheEditor() {
+        let short = LayerStrip.listHeight(rowCount: 2, rowHeight: 48, availableHeight: 730)
+        XCTAssertEqual(short, 104)
+        let long = LayerStrip.listHeight(rowCount: 20, rowHeight: 48, availableHeight: 730)
+        XCTAssertEqual(long, 730 * 0.34, accuracy: 0.01)
     }
 
     func test_layerEditorPreviewShrinksWhenTheKeyboardTakesSpace() {

@@ -4,6 +4,9 @@ import FramerCore
 struct BottomPanel: View {
     @Environment(AppState.self) var appState
     let presetCache: PresetPreviewCache
+    /// Height of the whole editor, which the layer list takes a share of.
+    let availableHeight: CGFloat
+    let openLayer: (UUID) -> Void
 
     var body: some View {
         @Bindable var appState = appState
@@ -23,8 +26,9 @@ struct BottomPanel: View {
                 PresetStrip(cache: presetCache)
                     .padding(.vertical, 12)
             case .layers:
-                LayerStrip()
-                    .padding(.vertical, 12)
+                LayerStrip(availableHeight: availableHeight, openLayer: openLayer)
+                    // Its bottom padding is inside the list; see LayerStrip.
+                    .padding(.top, 12)
             case .output:
                 OutputControls()
                     .padding(.vertical, 12)

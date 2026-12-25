@@ -3,8 +3,19 @@ import FramerCore
 
 struct LayerStrip: View {
     @Environment(AppState.self) var appState
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    /// Height of the whole editor; the list may use a share of it.
+    let availableHeight: CGFloat
+    let openLayer: (UUID) -> Void
+
+    @ScaledMetric(relativeTo: .body) private var rowHeight: CGFloat = 48
+    /// Set when a layer is added or duplicated so the list scrolls the new row
+    /// into view.
+    @State private var scrollTargetID: UUID?
+    @State private var headerHeight: CGFloat = 22
+    @State private var footerHeight: CGFloat = 64
+
+    private static let rowSpacing: CGFloat = 4
+    private static let bottomPadding: CGFloat = 12
 
     private var layers: Binding<[CompositionLayer]> {
         Binding(
@@ -13,151 +24,150 @@ struct LayerStrip: View {
         )
     }
 
-    @State private var draggingID: UUID?
-    @State private var dropTargetIndex: Int?
-    /// Set when a layer is added or duplicated so the strip (capped at 220pt)
-    /// scrolls the new row into view.
-    @State private var scrollTargetID: UUID?
-
     var body: some View {
-        ScrollViewReader { proxy in
-            stripContent
-                .onChange(of: scrollTargetID) { _, id in
-                    guard let id else { return }
-                    Task { @MainActor in
-                        try? await Task.sleep(for: .milliseconds(50))
-                        proxy.scrollTo(id, anchor: .center)
-                        scrollTargetID = nil
-                    }
-                }
+        if layers.wrappedValue.isEmpty {
+            footer
+                .padding(.horizontal, 16)
+                .padding(.bottom, Self.bottomPadding)
+        } else {
+            layerList
+                .padding(.horizontal, 16)
         }
     }
 
-    private var stripContent: some View {
-        ScrollView {
-            VStack(spacing: 4) {
-                if layers.wrappedValue.count > 1 {
-                    // Render order is the array order (first layer applied first).
-                    Text("Applied top → bottom")
-                        .font(AppFont.body(11, weight: .regular))
-                        .foregroundStyle(Color.text3)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 4)
-                        .accessibilityLabel("Layers are applied from top to bottom")
+    @ViewBuilder
+    private var header: some View {
+        if showsHeader {
+            // Render order is the array order (first layer applied first).
+            Text("Applied top → bottom")
+                .font(AppFont.body(11, weight: .regular))
+                .foregroundStyle(Color.text3)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 4)
+                .padding(.bottom, 8)
+                .background(Color.surface1)
+                .accessibilityLabel("Layers are applied from top to bottom")
+        }
+    }
+
+    private var showsHeader: Bool { layers.wrappedValue.count > 1 }
+
+    @ViewBuilder
+    private var footer: some View {
+        if appState.usesLegacyFrame {
+            Text(EditorConfigDefaults.legacyFrameNotice)
+                .font(AppFont.body(12))
+                .foregroundStyle(Color.text3)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(12)
+                .background(Color.surface2, in: RoundedRectangle(cornerRadius: CornerRadius.md))
+        } else {
+            addLayerButton
+        }
+    }
+
+    /// A native list kept in edit mode: every row shows the system reorder grip,
+    /// which lifts the row at once, moves its neighbours live and scrolls at the
+    /// edges. (`.draggable` is for moving data between views: it needed a long
+    /// press, showed a "copy" badge and gave no hint of where a row would land.)
+    private var layerList: some View {
+        ScrollViewReader { proxy in
+            List {
+                ForEach(layers.wrappedValue) { layer in
+                    row(for: layer)
+                        .listRowInsets(EdgeInsets())
+                        .listRowSeparator(.hidden)
+                        .listRowBackground(
+                            RoundedRectangle(cornerRadius: CornerRadius.md).fill(Color.surface2)
+                        )
                 }
-
-                ForEach(Array(layers.wrappedValue.enumerated()), id: \.element.id) { index, layer in
-                    let placement = dropPlacement(forRowAt: index, layerID: layer.id)
-                    VStack(spacing: 0) {
-                        // Drop indicator where the layer will actually land
-                        if placement == .before {
-                            dropIndicator
-                        }
-
-                        HStack(spacing: 0) {
-                            NavigationLink(value: layer.id) {
-                                LayerRow(layer: layer)
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityElement(children: .ignore)
-                            .accessibilityLabel(layer.label)
-                            .accessibilityValue(layer.accessibilitySummary)
-                            .accessibilityHint("Opens controls for this layer")
-                            .accessibilityAction(named: Text("Move \(layer.label) up")) {
-                                moveLayer(layer.id, direction: .up)
-                            }
-                            .accessibilityAction(named: Text("Move \(layer.label) down")) {
-                                moveLayer(layer.id, direction: .down)
-                            }
-                            .accessibilityAction(named: Text("Duplicate \(layer.label) layer")) {
-                                duplicateLayer(layer.id)
-                            }
-                            .accessibilityAction(named: Text("Delete \(layer.label) layer")) {
-                                deleteLayer(layer.id)
-                            }
-
-                            LayerVisibilityButton(
-                                layerName: layer.label,
-                                isEnabled: layer.isEnabled,
-                                action: { toggleVisibility(for: layer.id) }
-                            )
-                        }
-                        .background(Color.surface2, in: RoundedRectangle(cornerRadius: CornerRadius.md))
-                        .opacity(draggingID == layer.id ? 0.3 : (layer.isEnabled ? 1.0 : 0.65))
-                        .draggable(layer.id.uuidString) {
-                            Text(layer.label)
-                                .font(AppFont.layerName)
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 8)
-                                .background(Color.surface3, in: RoundedRectangle(cornerRadius: CornerRadius.md))
-                                .overlay(RoundedRectangle(cornerRadius: CornerRadius.md).stroke(Color.accent.opacity(0.3), lineWidth: 1))
-                                .onAppear { draggingID = layer.id }
-                                // The preview goes away on drop and on cancel
-                                // (released outside any row), so this clears both.
-                                .onDisappear { clearDragState() }
-                        }
-                        .dropDestination(for: String.self) { items, _ in
-                            clearDragState()
-                            guard let droppedStr = items.first,
-                                  let droppedID = UUID(uuidString: droppedStr) else { return false }
-                            return moveDroppedLayer(droppedID, to: layer.id)
-                        } isTargeted: { targeted in
-                            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.15)) {
-                                dropTargetIndex = targeted ? index : (dropTargetIndex == index ? nil : dropTargetIndex)
-                            }
-                        }
-
-                        if placement == .after {
-                            dropIndicator
-                        }
-                    }
-                    .id(layer.id)
-                }
-
-                if appState.usesLegacyFrame {
-                    Text(EditorConfigDefaults.legacyFrameNotice)
-                        .font(AppFont.body(12))
-                        .foregroundStyle(Color.text3)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(12)
-                        .background(Color.surface2, in: RoundedRectangle(cornerRadius: CornerRadius.md))
-                } else {
-                    addLayerButton
+                .onMove { layers.wrappedValue.move(fromOffsets: $0, toOffset: $1) }
+            }
+            .listStyle(.plain)
+            .listRowSpacing(Self.rowSpacing)
+            .scrollContentBackground(.hidden)
+            .scrollBounceBehavior(.basedOnSize)
+            .environment(\.defaultMinListRowHeight, rowHeight)
+            .environment(\.editMode, .constant(.active))
+            // Insets rather than siblings: UIKit cancels a reorder released
+            // outside the list's bounds, so overshooting the first or last row
+            // must still be inside them. Only a release on Add Layer itself cancels.
+            .safeAreaInset(edge: .top, spacing: 0) {
+                header.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headerHeight = $0 }
+            }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                footer
+                    .padding(.top, 8)
+                    .padding(.bottom, Self.bottomPadding)
+                    .background { Color.surface1.allowsHitTesting(false) }
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { footerHeight = $0 }
+            }
+            .frame(height: (showsHeader ? headerHeight : 0) + footerHeight + Self.listHeight(
+                rowCount: layers.wrappedValue.count,
+                rowHeight: rowHeight,
+                availableHeight: availableHeight
+            ))
+            .onChange(of: scrollTargetID) { _, id in
+                guard let id else { return }
+                Task { @MainActor in
+                    try? await Task.sleep(for: .milliseconds(50))
+                    proxy.scrollTo(id, anchor: .center)
+                    scrollTargetID = nil
                 }
             }
-            .padding(.horizontal, 16)
         }
-        .frame(maxHeight: dynamicTypeSize.isAccessibilitySize ? nil : 220)
     }
 
-    /// Indicator side for the row being hovered, matching `LayerListMutation.move(_:to:)`.
-    private func dropPlacement(forRowAt index: Int, layerID: UUID) -> LayerDropPlacement? {
-        guard dropTargetIndex == index, let draggingID else { return nil }
-        return LayerListMutation.dropPlacement(
-            dragged: draggingID, target: layerID, in: layers.wrappedValue
-        )
+    /// Room for the rows: all of them, up to a third of the editor so the photo
+    /// stays the focus.
+    static func listHeight(rowCount: Int, rowHeight: CGFloat, availableHeight: CGFloat) -> CGFloat {
+        let content = CGFloat(rowCount) * (rowHeight + rowSpacing)
+        return min(content, max(150, availableHeight * 0.34))
     }
 
-    /// Every way a drag can end (drop, cancel, failed drop) lands here.
-    private func clearDragState() {
-        draggingID = nil
-        dropTargetIndex = nil
-    }
+    private func row(for layer: CompositionLayer) -> some View {
+        let index = layers.wrappedValue.firstIndex { $0.id == layer.id } ?? 0
+        let isFirst = index == 0
+        let isLast = index == layers.wrappedValue.count - 1
 
-    private var dropIndicator: some View {
-        HStack(spacing: 4) {
-            Circle()
-                .fill(Color.accent)
-                .frame(width: 5, height: 5)
-            Rectangle()
-                .fill(Color.accent)
-                .frame(height: 2)
-            Circle()
-                .fill(Color.accent)
-                .frame(width: 5, height: 5)
+        return HStack(spacing: 0) {
+            Button { openLayer(layer.id) } label: {
+                LayerRow(layer: layer)
+            }
+            // Plain also keeps the two buttons in this row independent; the
+            // list's default style fires both from a tap anywhere.
+            .buttonStyle(.plain)
+            .accessibilityLabel(layer.label)
+            .accessibilityValue(layer.accessibilitySummary)
+            .accessibilityHint("Opens controls for this layer")
+            .accessibilityActions {
+                if !isFirst {
+                    Button("Move \(layer.label) up") { moveLayer(layer.id, direction: .up) }
+                }
+                if !isLast {
+                    Button("Move \(layer.label) down") { moveLayer(layer.id, direction: .down) }
+                }
+                Button("Duplicate \(layer.label) layer") { duplicateLayer(layer.id) }
+                Button("Delete \(layer.label) layer") { deleteLayer(layer.id) }
+            }
+
+            LayerVisibilityButton(
+                layerName: layer.label,
+                isEnabled: layer.isEnabled,
+                action: { toggleVisibility(for: layer.id) }
+            )
         }
-        .padding(.vertical, 2)
-        .transition(reduceMotion ? .identity : .opacity.combined(with: .scale(scale: 0.8)))
+        .opacity(layer.isEnabled ? 1.0 : 0.65)
+        .contextMenu {
+            Button("Duplicate", systemImage: "plus.square.on.square") { duplicateLayer(layer.id) }
+            if !isFirst {
+                Button("Move to Top", systemImage: "arrow.up.to.line") { moveLayer(layer.id, direction: .top) }
+            }
+            if !isLast {
+                Button("Move to Bottom", systemImage: "arrow.down.to.line") { moveLayer(layer.id, direction: .bottom) }
+            }
+            Button("Delete", systemImage: "trash", role: .destructive) { deleteLayer(layer.id) }
+        }
     }
 
     private var addLayerButton: some View {
@@ -209,15 +219,6 @@ struct LayerStrip: View {
         updateLayers { LayerListMutation.move(layerID, direction: direction, in: &$0) }
     }
 
-    private func moveDroppedLayer(_ layerID: UUID, to targetID: UUID) -> Bool {
-        var updated = layers.wrappedValue
-        guard LayerListMutation.move(layerID, to: targetID, in: &updated) else { return false }
-        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
-            layers.wrappedValue = updated
-        }
-        return true
-    }
-
     private func deleteLayer(_ layerID: UUID) {
         updateLayers { LayerListMutation.delete(layerID, in: &$0) }
     }
@@ -264,6 +265,8 @@ struct LayerRow: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+        // Without this only the icon, text and chevron take taps.
+        .contentShape(Rectangle())
     }
 }
 
@@ -294,12 +297,8 @@ struct LayerVisibilityButton: View {
 enum LayerMoveDirection: Equatable {
     case up
     case down
-}
-
-/// Which side of the hovered row a dragged layer will land on.
-enum LayerDropPlacement: Equatable {
-    case before
-    case after
+    case top
+    case bottom
 }
 
 enum LayerListMutation {
@@ -317,34 +316,15 @@ enum LayerListMutation {
         in layers: inout [CompositionLayer]
     ) -> Bool {
         guard let index = layers.firstIndex(where: { $0.id == layerID }) else { return false }
-        let destination = direction == .up ? index - 1 : index + 1
-        guard layers.indices.contains(destination) else { return false }
-        layers.swapAt(index, destination)
+        let destination = switch direction {
+        case .up: index - 1
+        case .down: index + 1
+        case .top: layers.startIndex
+        case .bottom: layers.endIndex - 1
+        }
+        guard destination != index, layers.indices.contains(destination) else { return false }
+        layers.insert(layers.remove(at: index), at: destination)
         return true
-    }
-
-    @discardableResult
-    static func move(_ layerID: UUID, to targetID: UUID, in layers: inout [CompositionLayer]) -> Bool {
-        guard layerID != targetID,
-              let sourceIndex = layers.firstIndex(where: { $0.id == layerID }),
-              let targetIndex = layers.firstIndex(where: { $0.id == targetID }) else { return false }
-        let movedLayer = layers.remove(at: sourceIndex)
-        layers.insert(movedLayer, at: targetIndex)
-        return true
-    }
-
-    /// Where `move(_:to:)` puts `dragged` relative to `target`: dragging down
-    /// lands below the target row, dragging up lands above it. Nil when there is
-    /// no move (same row, or an unknown layer).
-    static func dropPlacement(
-        dragged: UUID,
-        target: UUID,
-        in layers: [CompositionLayer]
-    ) -> LayerDropPlacement? {
-        guard dragged != target,
-              let sourceIndex = layers.firstIndex(where: { $0.id == dragged }),
-              let targetIndex = layers.firstIndex(where: { $0.id == target }) else { return nil }
-        return sourceIndex < targetIndex ? .after : .before
     }
 
     @discardableResult
